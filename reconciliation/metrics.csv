@@ -1,0 +1,17 @@
+platform,metric,dimension,value,computed_at
+snowflake,row_count,dim_course_section,714,2026-11-28T03:11:28Z
+snowflake,row_count,dim_student,2020,2026-11-28T03:11:28Z
+snowflake,row_count,dim_term,6,2026-11-28T03:11:28Z
+snowflake,row_count,fact_enrollment,17481,2026-11-28T03:11:28Z
+snowflake,student_headcount,FA2025,1331,2026-11-28T03:11:28Z
+snowflake,student_headcount,FA2026,1715,2026-11-28T03:11:28Z
+snowflake,student_headcount,SP2026,1545,2026-11-28T03:11:28Z
+snowflake,total_credits_attempted,FA2025,13759,2026-11-28T03:11:28Z
+snowflake,total_credits_attempted,FA2026,17310,2026-11-28T03:11:28Z
+snowflake,total_credits_attempted,SP2026,15438,2026-11-28T03:11:28Z
+snowflake,total_credits_earned,FA2025,12450,2026-11-28T03:11:28Z
+snowflake,total_credits_earned,FA2026,0,2026-11-28T03:11:28Z
+snowflake,total_credits_earned,SP2026,13977,2026-11-28T03:11:28Z
+snowflake,total_grade_points,FA2025,37724.10,2026-11-28T03:11:28Z
+snowflake,total_grade_points,FA2026,0,2026-11-28T03:11:28Z
+snowflake,total_grade_points,SP2026,41935.20,2026-11-28T03:11:28Z

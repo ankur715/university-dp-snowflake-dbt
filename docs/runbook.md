@@ -99,6 +99,33 @@ select student_id, count(*) from nf_analytics.marts.dim_student
 group by 1 having count(*) > 1 limit 20;
 ```
 
+## 2a. Legacy nightly + parallel-run reconciliation (Phase 2)
+Order matters: both sides must see the same source state.
+```bash
+python -m data_generator.daily_changes          # (optional) one day of source activity
+legacy/jobs/nightly.sh                          # legacy mart, full refresh (~10 s)
+python -m ingestion.extract_postgres && python -m ingestion.load_snowflake
+# dbt Cloud: dbt build   (dev: dbt_dev_marts; prod job: MARTS)
+python -m migration.reconcile --marts-schema dbt_dev_marts
+```
+`reconcile.py` exits 1 on any MISMATCH. Read `reconciliation/legacy_vs_snowflake.md`.
+
+Legacy job exit codes (also in `legacy/jobs/lib/common.sh`):
+
+| Code | Meaning | On-call action |
+|---|---|---|
+| 0 | success | none |
+| 2 | configuration (missing env var, psql) | fix config, re-run |
+| 3 | already running (lock held) | none; the scheduler skipped an overlapping run. If no process holds it, the next run clears the stale lock |
+| 4 | upstream job has no SUCCESS for the business date | fix/re-run the upstream, then this job |
+| 5 | SQL or QA failure | read `logs/<job>_<date>.log`; SQL files are transactional, so a re-run is safe |
+
+Check the control table: `select * from legacy_rpt.job_runs order by run_id desc limit 20;`
+
+Local note: Homebrew `psql` 15.4 on this laptop sends a malformed startup packet to Neon. The
+jobs fall back to `legacy/jobs/lib/pysql.py` (psycopg) when no `psql` is on PATH; GitHub Actions
+installs the real client.
+
 ## 3. Troubleshooting seen during setup
 | Symptom | Cause / fix |
 |---|---|

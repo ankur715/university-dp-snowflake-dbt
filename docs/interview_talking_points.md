@@ -34,3 +34,40 @@ Format: **Problem → Decision → Trade-off → Requirement it maps to.**
   auth only, and least-privilege roles expose only marts to reporters. Trade-off: a single
   warehouse means loads and dbt share compute, which is fine at nightly-batch scale.
   → *Cloud cost management, RBAC, security.*
+
+## Phase 2: Legacy batch + migration
+
+- **"How do you know the new platform is right?"**
+  Decision: parallel run with an automated reconciliation (`migration/reconcile.py`) comparing
+  20 metrics between the legacy mart and Snowflake. Known differences aren't waved through:
+  each one is *measured from the source* every run (R1 re-enrol rows, R2 legacy grade-point
+  column), so extra drift on top still fails. Trade-off: rules must be written and owned, and
+  the registrar has to agree that the new behaviour is the correct one.
+  → *Migration validation, data quality, stakeholder sign-off.*
+
+- **Legacy shell jobs that on-call can trust.**
+  Decision: a shared bash library with UTC logging, `mkdir` lock files with stale-PID recovery
+  (`flock` doesn't exist on macOS), exponential-backoff retries, a `job_runs` control table for
+  dependencies, and a documented exit-code contract (0/2/3/4/5). All of it was exercised on
+  purpose. Trade-off: more ceremony than a one-line cron, but every failure says what broke
+  and whether a re-run is safe (SQL is transactional and idempotent).
+  → *Linux/Unix, shell scripting, cron, operational support.*
+
+- **Don't migrate the bugs.**
+  Decision: the legacy mart double-counts drop/re-enrol pairs and trusts a column that's wrong
+  ~1% of the time. The new marts follow the spec instead, and the cutover plan makes the
+  registrar sign off on those differences (G5). Trade-off: totals don't tie out exactly
+  on day one, which is exactly why the differences are quantified.
+  → *Business-rule ownership, communication.*
+
+- **Cutover with a real rollback.**
+  Decision: switch consumers, disable (don't delete) the legacy cron, and keep 14 days of
+  hypercare with a rehearsed rollback. The new loads are idempotent, so rolling back is just
+  "re-enable cron, re-point reports". Go/no-go needs 10 green reconciliations including a
+  grade-posting cycle. → *Change management, risk management.*
+
+- **Inventory before you migrate.**
+  Decision: `job_inventory.csv` maps 15 legacy DataStage/shell jobs to new components, waves,
+  owners, criticality and the reconcile metric that proves each one. Two jobs are retired
+  rather than migrated (log purge, stage archive), because managed services make them
+  unnecessary. → *Migration planning, stakeholder mapping.*

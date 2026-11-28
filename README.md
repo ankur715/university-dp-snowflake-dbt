@@ -54,7 +54,7 @@ flowchart LR
     FT["Fivetran (Phase 6, optional)"] -. alternative ingestion .-> RAW
 ```
 
-## What's here (Phase 1 MVP)
+## What's here (Phases 1–2)
 | Path | What |
 |---|---|
 | `data_generator/` | Faker → Neon. `generate.py` (initial load: 2,000 students, 3 terms, HR, finance, admissions, with deliberate mess) and `daily_changes.py` (major changes, transfers, adds/drops, late-arriving rows) |
@@ -62,7 +62,10 @@ flowchart LR
 | `snowflake/00_setup.sql`, `01_rbac.sql` | Warehouse + resource monitor, databases, stage, file format, control tables; roles, key-pair service users, grants |
 | `ingestion/` | Incremental extractor (watermark + lookback, streaming server-side cursor) and loader (PUT/COPY, schema-drift handling, row-count check, load log) |
 | `dbt/` | Staging (SIS), `int_enrollments__deduplicated`, `snap_legacy_sis__students`, `dim_student` (SCD2), `dim_term`, `dim_course_section`, `dim_date`, `fact_enrollment`, generic + singular tests, `grade_scale` seed |
-| `.github/workflows/elt_incremental.yml` | Manual extract → load → optional dbt Cloud job trigger |
+| `legacy/` | The legacy nightly batch, reproduced: bash jobs with UTC logging, lock files, retries, documented exit codes and a `job_runs` control table; full-refresh SQL building the `legacy_rpt` mart; `crontab.txt` |
+| `migration/` | `job_inventory.csv` (15 legacy jobs mapped to new components and waves), `reconcile.py` (legacy vs Snowflake, with measured known differences), `cutover_plan.md` |
+| `reconciliation/` | Latest `metrics.csv` (shared cross-platform format) and the legacy-vs-Snowflake report |
+| `.github/workflows/` | `elt_incremental.yml` (extract → load → optional dbt Cloud job) and `legacy_nightly.yml` (bash jobs on Ubuntu with real `psql`) |
 | `docs/` | Runbook (setup), architecture decisions, interview talking points |
 
 ## Quick start
@@ -89,6 +92,13 @@ Then run `dbt build` in dbt Cloud.
 | Incremental | After one day of changes: 2,770 rows re-read (72 h lookback) instead of 64,021 |
 | dbt | `dbt build` in dbt Cloud: **96/96 pass** (13 models, 80 tests, 1 seed, 1 snapshot) |
 | Marts | `fact_enrollment` 17,481 rows, one per student × section, zero unknown keys; `dim_student` keeps 2 versions for each of the 20 students whose major changed |
+
+## Phase 2 results: parallel run (2026-11-28)
+| | |
+|---|---|
+| Legacy nightly | `legacy/jobs/nightly.sh`: 3 jobs, 11 s, all SUCCESS in `legacy_rpt.job_runs`. Exit codes 0/2/3/4/5 exercised (success, config, lock held, upstream missing, SQL failure); stale-lock recovery tested |
+| Reconciliation | **20 comparisons: 14 MATCH, 6 EXPLAINED, 0 MISMATCH** ([report](reconciliation/legacy_vs_snowflake.md)) |
+| Explained | R1: legacy keeps both rows of a drop + re-enrol pair (+113 rows). R2: legacy grade points use a ~1%-wrong column (+33.90 / +19.90 per term). Both sized from the source on every run |
 
 ## Screenshots
 Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
@@ -129,6 +139,12 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 |---|---|
 | ![SCD2](pics/12_dim_student_scd2.jpg) | ![Metrics](pics/13_fact_enrollment_metrics.jpg) |
 
+**Phase 2: legacy batch and parallel-run reconciliation**
+
+| Legacy nightly (bash + SQL, exit codes) | Legacy vs Snowflake: 14 match, 6 explained, 0 mismatch |
+|---|---|
+| ![Legacy nightly](pics/15_legacy_nightly.jpg) | ![Reconciliation](pics/16_reconciliation.jpg) |
+
 ## Cost guardrails
 - One X-Small warehouse, `AUTO_SUSPEND = 60`, `STATEMENT_TIMEOUT_IN_SECONDS = 900`.
 - Resource monitor `NF_MONTHLY_CAP`: 10 credits/month, notify at 50% and 80%, suspend at 100%.
@@ -138,7 +154,7 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 
 ## Roadmap
 1. ✅ MVP: generator, contracts, Snowflake setup + RBAC, incremental ELT, core SIS marts
-2. Legacy bash jobs + nightly workflow, job inventory, legacy-vs-new reconciliation, cutover plan
+2. ✅ Legacy bash jobs + nightly workflow, job inventory, legacy-vs-new reconciliation, cutover plan
 3. dbt_expectations, freshness SLAs, Soda, alerting, masking / row access / network policies
 4. HR, finance, admissions marts, instructor bridge, College Scorecard API
 5. CI/CD: sqlfluff, slim CI with `state:modified+ --defer`, CI schema cleanup

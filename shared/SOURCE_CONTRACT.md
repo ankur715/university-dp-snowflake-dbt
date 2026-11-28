@@ -6,7 +6,7 @@
 - DDL (authoritative): [`data_generator/ddl/legacy_schema.sql`](../data_generator/ddl/legacy_schema.sql)
 - Initial load: `python -m data_generator.generate --reset` (seed 42, 2,000 students)
 - Daily mutations: `python -m data_generator.daily_changes`
-- Contract version: **1.0** (Phase 1). Breaking changes bump the major version and are listed in
+- Contract version: **1.1** (Phase 2). Breaking changes bump the major version and are listed in
   the changelog at the bottom.
 
 ## Connection
@@ -257,12 +257,29 @@ Transfers close the open row (`end_date = transfer_date - 1`) and insert a new o
 
 Enrollment and payment activity only runs while a term is in session (start − 30 days → end).
 
+## legacy_rpt — the legacy reporting mart (reconciliation baseline)
+Built nightly by `legacy/jobs/nightly.sh` (full refresh, same database). This is the "old
+system" output that every platform reconciles against. Sibling repos can read it to run the
+same legacy-vs-new comparison as `migration/reconcile.py`.
+
+| Table | Grain | Legacy behaviour to know |
+|---|---|---|
+| rpt_enrollment | one row per **enrollment_id** (exact duplicates removed) | drop + re-enrol pairs stay as two rows (rule R1); `quality_points` uses `grades.grade_points` (rule R2) |
+| rpt_term_summary | one row per term | `enrollment_rows`, `student_headcount` (students with credits > 0), credits attempted/earned, `gpa_credits`, `quality_points`, `term_gpa` |
+| rpt_student_current | one row per student | current major only, no history |
+| job_runs | one row per job run | `status` RUNNING / SUCCESS / FAILED, `business_date`, `rows_written` |
+
+Expected legacy-vs-new differences (measured each run, see MART_SPEC "Reconciliation"):
+**R1** `rpt_enrollment` rows − `fact_enrollment` rows = number of extra enrollment_ids in
+drop + re-enrol pairs. **R2** grade points differ by Σ(legacy grade_points − scale value) ×
+GPA credits. Every other compared metric must match exactly.
+
 ## Consumer access (recommended, run once in Neon SQL editor by the owner)
 ```sql
 create role sibling_reader login password '<generate>';
-grant usage on schema legacy_sis, legacy_hr, legacy_fin to sibling_reader;
-grant select on all tables in schema legacy_sis, legacy_hr, legacy_fin to sibling_reader;
-alter default privileges in schema legacy_sis, legacy_hr, legacy_fin grant select on tables to sibling_reader;
+grant usage on schema legacy_sis, legacy_hr, legacy_fin, legacy_rpt to sibling_reader;
+grant select on all tables in schema legacy_sis, legacy_hr, legacy_fin, legacy_rpt to sibling_reader;
+alter default privileges in schema legacy_sis, legacy_hr, legacy_fin, legacy_rpt grant select on tables to sibling_reader;
 ```
 Note: `generate.py --reset` drops and recreates the schemas, so re-run the grants after a reset.
 
@@ -270,3 +287,4 @@ Note: `generate.py --reset` drops and recreates the schemas, so re-run the grant
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-11-27 | Initial contract (Phase 1) |
+| 1.1 | 2026-11-28 | UTC rule made explicit; added `legacy_rpt` reconciliation baseline (Phase 2). Non-breaking |

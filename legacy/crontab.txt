@@ -1,0 +1,23 @@
+# =============================================================================================
+# crontab for the legacy batch server (Ubuntu, user: nfbatch). Install with: crontab legacy/crontab.txt
+# Mirrors the on-prem schedule; GitHub Actions (.github/workflows/legacy_nightly.yml) runs the
+# same nightly.sh on an Ubuntu runner for this portfolio.
+#
+# flock -n gives a second, OS-level guard against overlapping runs (the scripts also lock).
+# All times UTC. Logs: per-job files in $LOG_DIR plus the cron capture below.
+# =============================================================================================
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+CRON_TZ=UTC
+MAILTO=dw-oncall@northfield.example
+LOG_DIR=/var/log/northfield
+
+# m  h  dom mon dow  command
+# Nightly reporting sequence (after the SIS day closes at 01:00 UTC)
+30  1  *   *   *    cd /opt/northfield/university-dp-snowflake-dbt && /usr/bin/flock -n /var/lock/nf_nightly.lock legacy/jobs/nightly.sh >> /var/log/northfield/nightly.cron.log 2>&1
+
+# Re-run only the term summary at 06:00 if the registrar reloaded grades (exits 4 if upstream failed)
+0   6  *   *   1-5  cd /opt/northfield/university-dp-snowflake-dbt && /usr/bin/flock -n /var/lock/nf_term.lock legacy/jobs/nf_rpt_term_summary.sh >> /var/log/northfield/term_summary.cron.log 2>&1
+
+# Housekeeping: delete job logs older than 30 days
+15  3  *   *   0    find /var/log/northfield -name '*.log' -mtime +30 -delete

@@ -1,0 +1,61 @@
+name: legacy-nightly
+
+# The legacy nightly batch (bash + SQL against Neon) on an Ubuntu runner: what cron ran on the
+# on-prem batch server (see legacy/crontab.txt). Manual in Phase 1–2; to enable the schedule,
+# uncomment it (Neon-only work, no Snowflake credits):
+#   schedule:
+#     - cron: "30 1 * * *"     # 01:30 UTC, same as the legacy crontab
+on:
+  workflow_dispatch:
+    inputs:
+      simulate_source_day:
+        description: "First apply one simulated day of source activity (daily_changes.py)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: legacy-nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+      LOG_DIR: ${{ github.workspace }}/logs
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install psql (the real client; lib/pysql.py is only a local fallback)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+
+      - uses: actions/setup-python@v5
+        if: ${{ inputs.simulate_source_day }}
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install generator dependencies
+        if: ${{ inputs.simulate_source_day }}
+        run: pip install Faker==40.63.0 "psycopg[binary]==3.3.9" python-dotenv==1.2.4
+
+      - name: Run legacy nightly sequence
+        env:
+          SIMULATE: ${{ inputs.simulate_source_day }}
+          PYTHON_BIN: python
+        run: |
+          args=()
+          if [ "$SIMULATE" = "true" ]; then args+=(--simulate-source-day); fi
+          bash legacy/jobs/nightly.sh "${args[@]}"
+
+      - name: Upload job logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: legacy-nightly-logs-${{ github.run_id }}
+          path: logs/
+          retention-days: 14

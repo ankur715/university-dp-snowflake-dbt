@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import logging
 import os
+import time
 import random
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -24,8 +25,10 @@ STAFF_EMAIL_DOMAIN = "northfield.example"
 def setup_logging() -> None:
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO"),
-        format="%(asctime)s %(levelname)s %(name)s - %(message)s",
+        format="%(asctime)sZ %(levelname)s %(name)s - %(message)s",
+        datefmt="%Y-%m-%dT%H:%M:%S",
     )
+    logging.Formatter.converter = time.gmtime  # UTC everywhere, matching the bash jobs
 
 
 def load_env() -> None:

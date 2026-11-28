@@ -56,3 +56,11 @@ join nf_analytics.marts.dim_term t on f.term_key = t.term_key
 group by t.term_name, t.term_sequence
 order by t.term_sequence;
 ```
+
+## Phase 2 (captured 2026-11-28)
+| # | File | What it proves |
+|---|---|---|
+| 15 | `15_legacy_nightly.jpg` | Legacy nightly sequence: per-job UTC logs, `job_runs` ids, dependency checks, QA, and a deliberate exit-4 run (missing upstream) |
+| 16 | `16_reconciliation.jpg` | `migration/reconcile.py`: 20 legacy-vs-Snowflake comparisons, 14 MATCH / 6 EXPLAINED / 0 MISMATCH |
+
+Both are real terminal output rendered in a terminal frame (home path and hostname shortened).
