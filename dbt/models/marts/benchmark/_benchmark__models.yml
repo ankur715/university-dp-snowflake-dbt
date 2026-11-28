@@ -1,0 +1,44 @@
+models:
+  - name: dim_peer_institution
+    description: Real peer institutions (College Scorecard API) for benchmarking the fictional Northfield.
+    columns:
+      - name: peer_key
+        description: Surrogate key, key_hash(unitid).
+        data_tests: [unique, not_null]
+      - name: unitid
+        description: IPEDS unit id.
+        data_tests: [unique, not_null]
+      - name: institution_name
+        description: Institution name.
+      - name: city
+        description: City.
+      - name: state
+        description: State.
+      - name: ownership
+        description: Public / Private nonprofit / Private for-profit.
+      - name: locale_code
+        description: IPEDS locale code.
+      - name: school_url
+        description: Website.
+      - name: undergrad_enrollment
+        description: Undergraduate enrollment.
+      - name: size_band
+        description: Small (<2k) / Medium (2k-10k) / Large (10k+).
+      - name: admission_rate
+        description: Overall admission rate (0–1).
+      - name: completion_rate_150
+        description: Completion within 150% time (0–1).
+      - name: retention_rate_ft
+        description: Full-time retention rate (0–1).
+      - name: avg_net_price
+        description: Average net price (USD).
+      - name: tuition_in_state
+        description: In-state tuition (USD).
+      - name: tuition_out_of_state
+        description: Out-of-state tuition (USD).
+      - name: pell_grant_rate
+        description: Pell grant share (0–1).
+      - name: median_earnings_10yr
+        description: Median earnings 10 years after entry (USD).
+      - name: extracted_at
+        description: API extraction time.

@@ -270,3 +270,41 @@ models:
         description: Source enrollment_ids collapsed into this row (>1 = re-enrolment).
       - name: source_updated_at
         description: Source change timestamp of the surviving enrollment.
+
+  - name: bridge_section_instructor
+    description: >
+      Section ↔ instructor bridge for co-taught sections. allocation_weight sums to 1.0 per
+      section, so weighted measures allocate without double counting.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["section_id", "employee_id"]
+    columns:
+      - name: section_instructor_key
+        description: Surrogate key, key_hash(section_id, employee_id).
+        data_tests: [unique, not_null]
+      - name: section_key
+        description: FK to dim_course_section.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_course_section')
+                field: section_key
+      - name: employee_key
+        description: Current dim_employee version of the instructor.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_employee')
+                field: employee_key
+      - name: section_id
+        description: Section natural key.
+      - name: employee_id
+        description: Instructor natural key.
+      - name: instructor_role
+        description: PRIMARY / CO.
+      - name: allocation_weight
+        description: Share of the section credited to this instructor (0–1).
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 1, strictly: false}

@@ -1,0 +1,165 @@
+models:
+  - name: dim_department
+    description: >
+      Department dimension with the university → school → department hierarchy flattened by a
+      recursive CTE (Oracle CONNECT BY equivalent). Includes unknown member (-1).
+    columns:
+      - name: department_key
+        description: Surrogate key, key_hash(department_id).
+        data_tests: [unique, not_null]
+      - name: department_id
+        description: Department natural key.
+        data_tests: [unique, not_null]
+      - name: department_code
+        description: Short code, e.g. CS.
+      - name: department_name
+        description: Department name.
+      - name: school_code
+        description: School code (SAS, SOE, SOB, SHS, ADM).
+      - name: school_name
+        description: School name.
+      - name: parent_department_id
+        description: Parent department id (null for the university root).
+      - name: parent_department_name
+        description: Parent department name.
+      - name: school_office_id
+        description: department_id of the school office this department rolls up to (null for the root).
+      - name: is_academic
+        description: True for teaching units.
+      - name: hierarchy_level
+        description: 1 university, 2 school, 3 department.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+                quote: false
+              config:
+                where: "department_key <> -1"
+      - name: hierarchy_level_name
+        description: UNIVERSITY / SCHOOL / DEPARTMENT.
+      - name: hierarchy_path
+        description: Full path, e.g. "Northfield University > School of Engineering - Dean's Office > Computer Science".
+        data_tests: [not_null]
+
+  - name: dim_employee
+    description: >
+      Employee dimension, SCD2 on department and position title, built from the source's own
+      job_history (each assignment = one version). Name, email and employment type are type 1.
+      Salary is deliberately excluded. Includes unknown member (-1).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["employee_id", "valid_from"]
+      - dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B:
+          arguments:
+            column_A: valid_to
+            column_B: valid_from
+    columns:
+      - name: employee_key
+        description: Surrogate key per version, key_hash(employee_id, job_history_id).
+        data_tests: [unique, not_null]
+      - name: employee_id
+        description: Employee natural key.
+        data_tests: [not_null]
+      - name: job_history_id
+        description: Source assignment row behind this version.
+      - name: employee_number
+        description: Public employee number (type 1).
+      - name: first_name
+        description: First name (type 1).
+      - name: last_name
+        description: Last name (type 1).
+      - name: email
+        description: Work email (type 1). PII — masked without NF_PII_READER.
+        config:
+          meta: {masking_policy: mp_email, pii: true}
+      - name: employment_type
+        description: FT / PT / ADJUNCT (type 1).
+      - name: hire_date
+        description: Hire date.
+      - name: termination_date
+        description: Termination date (null = active).
+      - name: has_invalid_termination
+        description: Legacy defect flag (termination before hire).
+      - name: is_active_employee
+        description: Not terminated as of today and no invalid termination.
+      - name: department_id
+        description: Department for this version (type 2).
+      - name: department_key
+        description: FK to dim_department (-1 if unknown).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_department')
+                field: department_key
+      - name: position_id
+        description: Position for this version (type 2).
+      - name: position_title
+        description: Title for this version (type 2).
+      - name: job_family
+        description: FACULTY / STAFF / MANAGEMENT.
+      - name: is_faculty
+        description: True for faculty positions.
+      - name: change_reason
+        description: Why this version started (HIRE / TRANSFER / PROMOTION / REORG).
+      - name: valid_from
+        description: Version start date (inclusive).
+        data_tests: [not_null]
+      - name: valid_to
+        description: Version end date (exclusive); 9999-12-31 when current.
+        data_tests: [not_null]
+      - name: is_current
+        description: True for the open assignment.
+
+  - name: fact_headcount_monthly
+    description: >
+      Periodic snapshot: one row per active employee per month end (from 2025-07-31). Employees
+      with termination before hire are excluded. Department as of the month end (SCD2 lookup).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["employee_id", "month_end_date"]
+    columns:
+      - name: headcount_key
+        description: Surrogate key, key_hash(employee_id, month_end_date).
+        data_tests: [unique, not_null]
+      - name: month_end_date_key
+        description: FK to dim_date (YYYYMMDD).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: employee_key
+        description: dim_employee version valid on the month end.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_employee')
+                field: employee_key
+      - name: department_key
+        description: FK to dim_department as of the month end.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_department')
+                field: department_key
+      - name: employee_id
+        description: Employee natural key.
+      - name: department_id
+        description: Department natural key as of the month end.
+      - name: position_id
+        description: Position as of the month end.
+      - name: is_faculty
+        description: Faculty flag as of the month end.
+      - name: employment_type
+        description: FT / PT / ADJUNCT.
+      - name: month_end_date
+        description: Snapshot date (last day of the month).
+      - name: year_month
+        description: YYYY-MM (reconciliation dimension).
+      - name: headcount
+        description: Always 1 (sum = headcount).
+      - name: fte
+        description: Full-time equivalent (FT 1.0, PT 0.5, ADJUNCT 0.25).

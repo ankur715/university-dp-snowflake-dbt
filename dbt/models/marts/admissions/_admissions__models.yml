@@ -1,0 +1,66 @@
+models:
+  - name: fact_admissions_funnel
+    description: >
+      Accumulating snapshot: one row per application with a date key per milestone (applied,
+      admitted, deposited, enrolled; -1 until reached) and lag measures in days.
+    columns:
+      - name: application_key
+        description: Surrogate key, key_hash(application_id).
+        data_tests: [unique, not_null]
+      - name: term_key
+        description: Intended entry term (FK dim_term).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_term')
+                field: term_key
+      - name: student_key
+        description: Current dim_student version of the matriculated student (-1 if not enrolled).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_student')
+                field: student_key
+      - name: applied_date_key
+        description: Application date (YYYYMMDD).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: admitted_date_key
+        description: Admit date (YYYYMMDD) or -1.
+      - name: deposited_date_key
+        description: Deposit date (YYYYMMDD) or -1.
+      - name: enrolled_date_key
+        description: Term start date for matriculated applicants, else -1.
+      - name: application_id
+        description: Application natural key (degenerate).
+      - name: program_id
+        description: Program applied to.
+      - name: term_id
+        description: Intended entry term.
+      - name: enrolled_student_id
+        description: Student id if matriculated.
+      - name: application_status
+        description: Current status.
+      - name: application_count
+        description: Always 1.
+      - name: is_admitted
+        description: Reached the admitted milestone.
+      - name: is_deposited
+        description: Paid the enrollment deposit.
+      - name: is_enrolled
+        description: Matriculated.
+      - name: days_to_admit
+        description: Days from application to admission.
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0}
+      - name: days_admit_to_deposit
+        description: Days from admission to deposit.
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0}
+      - name: days_application_to_enroll
+        description: Days from application to the start of the entry term.

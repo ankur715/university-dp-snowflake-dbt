@@ -1,0 +1,15 @@
+sources:
+  - name: scorecard
+    description: >
+      U.S. Department of Education College Scorecard, extracted from the public REST API by
+      ingestion/extract_api.py (paginated, rate-limited). Refreshed on demand; data is annual.
+    database: "{{ env_var('DBT_RAW_DATABASE', 'NF_RAW') }}"
+    schema: SCORECARD
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 35, period: day}
+        error_after: {count: 400, period: day}
+    tables:
+      - name: institutions
+        description: One row per institution per extract (append-only). PK unitid.

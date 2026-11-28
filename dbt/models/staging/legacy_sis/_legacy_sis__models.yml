@@ -241,3 +241,62 @@ models:
         description: Source change timestamp (grade corrections update it).
       - name: _loaded_at
         description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__section_instructors
+    description: One row per section × instructor with allocation weight (sums to 1 per section).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["section_id", "employee_id"]
+    columns:
+      - name: section_id
+        description: Section taught.
+        data_tests: [not_null]
+      - name: employee_id
+        description: Instructor (legacy_hr employee).
+        data_tests: [not_null]
+      - name: instructor_role
+        description: PRIMARY / CO.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["PRIMARY", "CO"]
+      - name: allocation_pct
+        description: Teaching allocation percentage (source).
+      - name: allocation_weight
+        description: allocation_pct / 100.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__applications
+    description: One row per admissions application (latest version). Applicant PII is not carried forward.
+    columns:
+      - name: application_id
+        description: Application natural key.
+        data_tests: [unique, not_null]
+      - name: program_id
+        description: Program applied to.
+      - name: term_id
+        description: Intended entry term.
+        data_tests: [not_null]
+      - name: application_date
+        description: Date applied.
+        data_tests: [not_null]
+      - name: admit_date
+        description: Date admitted (null if not admitted).
+      - name: deposit_date
+        description: Date the enrollment deposit was paid.
+      - name: enrolled_student_id
+        description: Student id if the applicant matriculated.
+      - name: application_status
+        description: APPLIED / ADMITTED / DENIED / DEPOSITED / ENROLLED / WITHDRAWN.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["APPLIED", "ADMITTED", "DENIED", "DEPOSITED", "ENROLLED", "WITHDRAWN"]
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.

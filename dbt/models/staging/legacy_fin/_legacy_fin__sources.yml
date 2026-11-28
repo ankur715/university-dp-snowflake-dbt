@@ -1,0 +1,19 @@
+sources:
+  - name: legacy_fin
+    description: Finance landing tables (append-only, all VARCHAR).
+    database: "{{ env_var('DBT_RAW_DATABASE', 'NF_RAW') }}"
+    schema: "{{ env_var('DBT_RAW_FIN_SCHEMA', 'LEGACY_FIN') }}"
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
+    tables:
+      - name: tuition_charges
+        description: Tuition and fee charges per student and term; reversals are negative rows. PK charge_id.
+      - name: tuition_payments
+        description: Payments (card, ACH, aid, check). PK payment_id.
+      - name: cost_centers
+        description: Cost centers by department (not modelled yet).
+      - name: gl_transactions
+        description: General ledger lines (not modelled yet).

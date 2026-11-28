@@ -1,0 +1,27 @@
+sources:
+  - name: legacy_hr
+    description: HR landing tables (append-only, all VARCHAR), loaded by ingestion/load_snowflake.py.
+    database: "{{ env_var('DBT_RAW_DATABASE', 'NF_RAW') }}"
+    schema: "{{ env_var('DBT_RAW_HR_SCHEMA', 'LEGACY_HR') }}"
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
+    tables:
+      - name: departments
+        description: Departments with the school hierarchy (parent_department_id). PK department_id.
+        config:
+          freshness:
+            warn_after: {count: 168, period: hour}
+            error_after: {count: 336, period: hour}
+      - name: positions
+        description: Job positions / titles. PK position_id.
+        config:
+          freshness:
+            warn_after: {count: 168, period: hour}
+            error_after: {count: 336, period: hour}
+      - name: employees
+        description: Employees with CURRENT department and position (overwritten on change). PK employee_id. Salary is masked in RAW.
+      - name: job_history
+        description: Assignment history (effective_date / end_date). Source of the SCD2 in dim_employee. PK job_history_id.

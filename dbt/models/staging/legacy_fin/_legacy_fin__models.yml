@@ -1,0 +1,60 @@
+models:
+  - name: stg_legacy_fin__tuition_charges
+    description: One row per charge (latest version). Reversals are negative amounts with is_reversal = true.
+    columns:
+      - name: charge_id
+        description: Charge natural key.
+        data_tests: [unique, not_null]
+      - name: student_id
+        description: Student charged.
+        data_tests: [not_null]
+      - name: term_id
+        description: Term charged.
+        data_tests: [not_null]
+      - name: charge_type
+        description: TUITION / FEE_TECH / FEE_LAB / HOUSING.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["TUITION", "FEE_TECH", "FEE_LAB", "HOUSING"]
+      - name: amount
+        description: Charge amount; negative for reversals.
+        data_tests: [not_null]
+      - name: charge_date
+        description: Charge posting date.
+      - name: is_reversal
+        description: True for reversal rows (e.g. tuition refunded after a drop).
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_fin__tuition_payments
+    description: One row per payment (latest version), payment method normalised.
+    columns:
+      - name: payment_id
+        description: Payment natural key.
+        data_tests: [unique, not_null]
+      - name: student_id
+        description: Paying student.
+        data_tests: [not_null]
+      - name: term_id
+        description: Term the payment applies to.
+      - name: amount
+        description: Payment amount (positive).
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, strictly: true}
+      - name: payment_method
+        description: CARD / ACH / AID / CHECK.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["CARD", "ACH", "AID", "CHECK"]
+      - name: payment_date
+        description: Payment date.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.

@@ -73,6 +73,7 @@ grant usage on database nf_raw to role nf_loader;
 grant usage, create table on schema nf_raw.legacy_sis to role nf_loader;
 grant usage, create table on schema nf_raw.legacy_hr  to role nf_loader;
 grant usage, create table on schema nf_raw.legacy_fin to role nf_loader;
+grant usage, create table on schema nf_raw.scorecard  to role nf_loader;
 grant usage on schema nf_raw.meta to role nf_loader;
 grant select, insert, update on table nf_raw.meta.watermarks to role nf_loader;
 grant select, insert         on table nf_raw.meta.load_log   to role nf_loader;
@@ -87,6 +88,7 @@ grant usage on database nf_raw to role nf_transformer;
 grant usage on schema nf_raw.legacy_sis to role nf_transformer;
 grant usage on schema nf_raw.legacy_hr  to role nf_transformer;
 grant usage on schema nf_raw.legacy_fin to role nf_transformer;
+grant usage on schema nf_raw.scorecard  to role nf_transformer;
 grant usage on schema nf_raw.meta       to role nf_transformer;
 
 grant select on all tables    in schema nf_raw.legacy_sis to role nf_transformer;
@@ -96,6 +98,7 @@ grant select on all tables    in schema nf_raw.meta       to role nf_transformer
 grant select on future tables in schema nf_raw.legacy_sis to role nf_transformer;
 grant select on future tables in schema nf_raw.legacy_hr  to role nf_transformer;
 grant select on future tables in schema nf_raw.legacy_fin to role nf_transformer;
+grant select on future tables in schema nf_raw.scorecard  to role nf_transformer;
 grant select on future tables in schema nf_raw.meta       to role nf_transformer;
 
 -- dbt creates and owns its schemas in NF_ANALYTICS

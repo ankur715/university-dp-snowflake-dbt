@@ -1,0 +1,119 @@
+models:
+  - name: stg_legacy_hr__departments
+    description: One row per department (latest version), names normalised.
+    columns:
+      - name: department_id
+        description: Department natural key (1 = university, 2–6 = school offices, 100+ = departments).
+        data_tests: [unique, not_null]
+      - name: department_code
+        description: Short code, e.g. CS.
+        data_tests: [not_null]
+      - name: department_name
+        description: Department name; all-caps / all-lower legacy values re-cased.
+      - name: school_code
+        description: SAS / SOE / SOB / SHS / ADM; null for the university root.
+      - name: school_name
+        description: School display name.
+      - name: parent_department_id
+        description: Parent in the hierarchy (department → school office → university).
+      - name: is_academic
+        description: True for teaching departments.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_hr__positions
+    description: One row per position.
+    columns:
+      - name: position_id
+        description: Position natural key.
+        data_tests: [unique, not_null]
+      - name: position_code
+        description: Code, e.g. PROF.
+      - name: position_title
+        description: Title, e.g. Associate Professor.
+      - name: job_family
+        description: FACULTY / STAFF / MANAGEMENT.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["FACULTY", "STAFF", "MANAGEMENT"]
+      - name: is_faculty
+        description: True for teaching positions.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_hr__employees
+    description: One row per employee (latest version). Contains salary (PII) — staging only.
+    columns:
+      - name: employee_id
+        description: Employee natural key.
+        data_tests: [unique, not_null]
+      - name: employee_number
+        description: Public employee number, e.g. E005001.
+      - name: first_name
+        description: First name.
+      - name: last_name
+        description: Last name.
+      - name: email
+        description: Work email (PII).
+      - name: hire_date
+        description: Hire date.
+        data_tests: [not_null]
+      - name: termination_date
+        description: Termination date (null = active).
+      - name: has_invalid_termination
+        description: True when termination_date precedes hire_date (known legacy defect; excluded from headcount).
+      - name: department_id
+        description: Current department.
+      - name: position_id
+        description: Current position.
+      - name: employment_type
+        description: FT / PT / ADJUNCT (UNKNOWN = new legacy code).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["FT", "PT", "ADJUNCT"]
+      - name: annual_salary
+        description: Annual salary (PII). Never selected into marts.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_hr__job_history
+    description: One row per assignment (department + position) with effective/end dates.
+    columns:
+      - name: job_history_id
+        description: Assignment natural key.
+        data_tests: [unique, not_null]
+      - name: employee_id
+        description: Employee.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_legacy_hr__employees')
+                field: employee_id
+      - name: department_id
+        description: Department for this assignment.
+      - name: position_id
+        description: Position for this assignment.
+      - name: effective_date
+        description: First day of the assignment.
+        data_tests: [not_null]
+      - name: end_date
+        description: Last day of the assignment; null = current.
+      - name: change_reason
+        description: HIRE / TRANSFER / PROMOTION / REORG.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["HIRE", "TRANSFER", "PROMOTION", "REORG"]
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.

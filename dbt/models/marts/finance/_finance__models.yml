@@ -1,0 +1,56 @@
+models:
+  - name: fact_tuition_transactions
+    description: >
+      One row per tuition charge or payment. signed_amount: charges +, reversals −, payments −;
+      sum(signed_amount) per student = balance owed. Net tuition per term (MART_SPEC) = charges only.
+    columns:
+      - name: transaction_key
+        description: Surrogate key, key_hash(transaction_type, transaction_id).
+        data_tests: [unique, not_null]
+      - name: student_key
+        description: dim_student version valid on the transaction date (else current, else -1).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_student')
+                field: student_key
+      - name: term_key
+        description: FK to dim_term.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_term')
+                field: term_key
+      - name: transaction_date_key
+        description: FK to dim_date (YYYYMMDD).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: transaction_type
+        description: CHARGE / PAYMENT.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["CHARGE", "PAYMENT"]
+      - name: transaction_id
+        description: charge_id or payment_id (degenerate).
+      - name: student_id
+        description: Student natural key.
+      - name: term_id
+        description: Term natural key.
+      - name: charge_type
+        description: TUITION / FEE_TECH / FEE_LAB / HOUSING (charges only).
+      - name: payment_method
+        description: CARD / ACH / AID / CHECK (payments only).
+      - name: is_reversal
+        description: True for charge reversals.
+      - name: transaction_date
+        description: Posting date.
+      - name: amount
+        description: Amount as recorded in the source.
+      - name: signed_amount
+        description: Ledger sign (charges +, payments −).
+        data_tests: [not_null]

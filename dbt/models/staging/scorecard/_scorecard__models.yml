@@ -1,0 +1,47 @@
+models:
+  - name: stg_scorecard__institutions
+    description: One row per institution (latest extract), typed.
+    columns:
+      - name: unitid
+        description: IPEDS unit id (Scorecard `id`).
+        data_tests: [unique, not_null]
+      - name: institution_name
+        description: Institution name.
+        data_tests: [not_null]
+      - name: city
+        description: City.
+      - name: state
+        description: Two-letter state code.
+      - name: ownership_code
+        description: 1 public, 2 private nonprofit, 3 private for-profit.
+      - name: ownership
+        description: Ownership label.
+      - name: locale_code
+        description: IPEDS urban-centric locale code.
+      - name: school_url
+        description: Website.
+      - name: undergrad_enrollment
+        description: Undergraduate enrollment (latest year).
+      - name: admission_rate
+        description: Overall admission rate (0–1).
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 1}
+      - name: completion_rate_150
+        description: Completion within 150% of normal time, 4-year institutions (0–1).
+      - name: retention_rate_ft
+        description: Full-time first-year retention rate (0–1).
+      - name: avg_net_price
+        description: Average annual net price (USD).
+      - name: tuition_in_state
+        description: In-state tuition (USD).
+      - name: tuition_out_of_state
+        description: Out-of-state tuition (USD).
+      - name: pell_grant_rate
+        description: Share of undergraduates receiving Pell grants (0–1).
+      - name: median_earnings_10yr
+        description: Median earnings 10 years after entry (USD).
+      - name: extracted_at
+        description: When the API was called.
+      - name: _loaded_at
+        description: When the row was copied into RAW.

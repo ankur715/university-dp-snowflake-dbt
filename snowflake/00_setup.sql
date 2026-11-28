@@ -56,6 +56,7 @@ create database if not exists nf_raw
 create schema if not exists nf_raw.legacy_sis;
 create schema if not exists nf_raw.legacy_hr;
 create schema if not exists nf_raw.legacy_fin;
+create schema if not exists nf_raw.scorecard comment = 'College Scorecard API (ingestion/extract_api.py)';
 create schema if not exists nf_raw.meta comment = 'Ingestion control: watermarks, load log, stage';
 
 create database if not exists nf_analytics

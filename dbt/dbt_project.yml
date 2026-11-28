@@ -22,6 +22,7 @@ vars:
   governance_schema: NF_GOVERNANCE.POLICIES
   apply_governance: true           # masking + row access post-hook on marts
   reporter_roles: ["nf_reporter", "nf_reporter_soe"]
+  headcount_start: "2025-07-31"   # first month end in fact_headcount_monthly
 
 # Schemas: prod -> staging / intermediate / marts / snapshots / seeds
 #          dev & CI -> <target.schema>_<name>   (see macros/generate_schema_name.sql)
