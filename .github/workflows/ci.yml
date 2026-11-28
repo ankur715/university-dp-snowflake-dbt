@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 30
     env:
       DBT_CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
-      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: ${{ runner.temp }}/svc_nf_dbt.p8
+      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/nf_keys/svc_nf_dbt.p8   # runner context isn't allowed in job env
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -64,7 +64,7 @@ jobs:
       - name: Write service-user key (removed at the end of the job)
         env:
           KEY: ${{ secrets.SNOWFLAKE_DBT_PRIVATE_KEY }}
-        run: umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+        run: mkdir -p /tmp/nf_keys && umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
       - name: Fetch production manifest (state for slim CI)
         id: state
         env:
@@ -102,7 +102,7 @@ jobs:
     timeout-minutes: 30
     environment: production
     env:
-      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: ${{ runner.temp }}/svc_nf_dbt.p8
+      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/nf_keys/svc_nf_dbt.p8   # runner context isn't allowed in job env
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -113,7 +113,7 @@ jobs:
       - name: Write service-user key
         env:
           KEY: ${{ secrets.SNOWFLAKE_DBT_PRIVATE_KEY }}
-        run: umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+        run: mkdir -p /tmp/nf_keys && umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
       - name: dbt deps + build (production)
         working-directory: dbt
         run: |
@@ -150,7 +150,7 @@ jobs:
     timeout-minutes: 10
     env:
       DBT_CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
-      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: ${{ runner.temp }}/svc_nf_dbt.p8
+      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/nf_keys/svc_nf_dbt.p8   # runner context isn't allowed in job env
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -163,7 +163,7 @@ jobs:
         env:
           KEY: ${{ secrets.SNOWFLAKE_DBT_PRIVATE_KEY }}
         run: |
-          umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+          mkdir -p /tmp/nf_keys && umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
           dbt deps
           dbt run-operation drop_ci_schemas --target ci --args "{prefix: $DBT_CI_SCHEMA, older_than_days: 7}"
           rm -f "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
