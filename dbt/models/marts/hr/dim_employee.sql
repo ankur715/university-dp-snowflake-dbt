@@ -37,7 +37,7 @@ employee_rows as (
         e.termination_date,
         e.has_invalid_termination,
         (e.termination_date is null or e.termination_date > current_date())
-            and not e.has_invalid_termination                       as is_active_employee,
+        and not e.has_invalid_termination                       as is_active_employee,
         -- type 2 (this assignment)
         h.department_id,
         coalesce(d.department_key, {{ var('unknown_key') }})        as department_key,

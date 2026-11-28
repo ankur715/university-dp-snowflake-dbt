@@ -1,0 +1,7 @@
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/macros/
+legacy/
+snowflake/
+data_generator/

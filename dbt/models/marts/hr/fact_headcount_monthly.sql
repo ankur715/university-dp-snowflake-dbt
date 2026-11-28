@@ -7,8 +7,9 @@ with
 month_ends as (
     select date_day as month_end_date
     from {{ ref('dim_date') }}
-    where date_day = last_day(date_day)
-      and date_day between '{{ var("headcount_start") }}'::date and current_date()
+    where
+        date_day = last_day(date_day)
+        and date_day between '{{ var("headcount_start") }}'::date and current_date()
 ),
 
 employees as (
@@ -18,8 +19,9 @@ employees as (
 ),
 
 versions as (
-    select employee_key, employee_id, department_key, department_id, position_id, is_faculty,
-           valid_from, valid_to
+    select
+        employee_key, employee_id, department_key, department_id, position_id, is_faculty,
+        valid_from, valid_to
     from {{ ref('dim_employee') }}
     where employee_key <> {{ var('unknown_key') }}
 ),
@@ -27,9 +29,10 @@ versions as (
 active as (
     select m.month_end_date, e.employee_id, e.employment_type
     from month_ends as m
-    join employees as e
-        on e.hire_date <= m.month_end_date
-        and (e.termination_date is null or e.termination_date > m.month_end_date)
+    inner join employees as e
+        on
+            m.month_end_date >= e.hire_date
+            and (e.termination_date is null or m.month_end_date < e.termination_date)
 ),
 
 final as (
@@ -54,9 +57,10 @@ final as (
         end::number(3, 2)                                               as fte
     from active as a
     left join versions as v
-        on a.employee_id = v.employee_id
-        and a.month_end_date >= v.valid_from
-        and a.month_end_date < v.valid_to
+        on
+            a.employee_id = v.employee_id
+            and a.month_end_date >= v.valid_from
+            and a.month_end_date < v.valid_to
 )
 
 select * from final

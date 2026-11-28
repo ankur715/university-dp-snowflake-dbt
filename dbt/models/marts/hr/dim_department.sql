@@ -25,7 +25,7 @@ hierarchy (department_id, hierarchy_level, hierarchy_path, school_office_id) as 
         (parent.hierarchy_path || ' > ' || child.department_name)::varchar(1000),
         iff(parent.hierarchy_level + 1 = 2, child.department_id, parent.school_office_id)
     from departments as child
-    join hierarchy as parent
+    inner join hierarchy as parent
         on child.parent_department_id = parent.department_id
 ),
 

@@ -1,0 +1,169 @@
+name: ci
+
+# CI/CD for the dbt project.
+#   pull_request  → lint (sqlfluff) → slim CI: build only state:modified+ into ci_pr_<n>_* schemas,
+#                   deferring unchanged parents to production (falls back to a full build until
+#                   a production manifest exists)
+#   push to main  → lint → deploy: dbt build --target prod, then publish manifest.json as the
+#                   comparison state for future PRs
+#   PR closed     → drop that PR's CI schemas (+ any CI schema older than 7 days)
+# Jobs that touch Snowflake run only when the repo variable DBT_CI_ENABLED is 'true'
+# (set by scripts/set_github_secrets.sh once the secrets exist). Lint always runs.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+    paths: ["dbt/**", ".sqlfluff", ".sqlfluffignore", ".github/workflows/ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read          # download the production manifest artifact
+  issues: write          # failure alerts on main
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DBT_VERSION_PINS: dbt-core==1.12.7 dbt-snowflake==1.12.5
+  SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+  DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -q sqlfluff==4.5.0
+      - name: sqlfluff lint (annotations on the PR diff)
+        run: sqlfluff lint dbt/models dbt/tests --format github-annotation-native
+
+  slim-ci:
+    if: vars.DBT_CI_ENABLED == 'true' && github.event_name == 'pull_request' && github.event.action != 'closed'
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DBT_CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
+      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: ${{ runner.temp }}/svc_nf_dbt.p8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -q $DBT_VERSION_PINS
+      - name: Write service-user key (removed at the end of the job)
+        env:
+          KEY: ${{ secrets.SNOWFLAKE_DBT_PRIVATE_KEY }}
+        run: umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+      - name: Fetch production manifest (state for slim CI)
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+                     --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+                                   --name prod-manifest --dir prod-state 2>/dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"; echo "using manifest from run $run_id"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"; echo "no production manifest yet: full build"
+          fi
+      - name: dbt deps
+        working-directory: dbt
+        run: dbt deps
+      - name: dbt build (slim)
+        working-directory: dbt
+        env:
+          FOUND: ${{ steps.state.outputs.found }}
+        run: |
+          if [ "$FOUND" = "true" ]; then
+            dbt build --target ci --select state:modified+ --defer --state ../prod-state --fail-fast
+          else
+            dbt build --target ci --fail-fast
+          fi
+      - name: Remove key
+        if: always()
+        run: rm -f "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+
+  deploy:
+    if: vars.DBT_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: ${{ runner.temp }}/svc_nf_dbt.p8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -q $DBT_VERSION_PINS
+      - name: Write service-user key
+        env:
+          KEY: ${{ secrets.SNOWFLAKE_DBT_PRIVATE_KEY }}
+        run: umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+      - name: dbt deps + build (production)
+        working-directory: dbt
+        run: |
+          dbt deps
+          dbt build --target prod
+      - name: Source freshness (warn-level does not fail the deploy)
+        working-directory: dbt
+        run: dbt source freshness --target prod || echo "::warning::source freshness reported stale sources"
+      - name: Publish manifest for slim CI
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-manifest
+          path: dbt/target/manifest.json
+          retention-days: 90
+      - name: Remove key
+        if: always()
+        run: rm -f "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+      - name: Alert on failure (open or update a GitHub issue)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ci deploy
+        run: |
+          gh label create pipeline-failure --color B60205 --description "Automated pipeline failure" --force >/dev/null
+          existing=$(gh issue list --label pipeline-failure --state open --search "in:title $WORKFLOW" --json number --jq '.[0].number')
+          body="Run failed: $RUN_URL (commit ${GITHUB_SHA::7}, $(date -u +%Y-%m-%dT%H:%M:%SZ)). See docs/runbook.md."
+          if [ -n "$existing" ]; then gh issue comment "$existing" --body "$body";
+          else gh issue create --title "Pipeline failure: $WORKFLOW" --label pipeline-failure --body "$body"; fi
+
+  cleanup:
+    if: vars.DBT_CI_ENABLED == 'true' && github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DBT_CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
+      DBT_SNOWFLAKE_PRIVATE_KEY_PATH: ${{ runner.temp }}/svc_nf_dbt.p8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -q $DBT_VERSION_PINS
+      - name: Drop this PR's CI schemas (and stale ones)
+        working-directory: dbt
+        env:
+          KEY: ${{ secrets.SNOWFLAKE_DBT_PRIVATE_KEY }}
+        run: |
+          umask 077 && printf '%s\n' "$KEY" > "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"
+          dbt deps
+          dbt run-operation drop_ci_schemas --target ci --args "{prefix: $DBT_CI_SCHEMA, older_than_days: 7}"
+          rm -f "$DBT_SNOWFLAKE_PRIVATE_KEY_PATH"

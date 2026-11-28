@@ -1,0 +1,50 @@
+# sqlfluff config for the dbt project. Jinja templater (not the dbt templater) so linting needs
+# no warehouse connection or secrets: dbt built-ins are emulated, project macros are loaded from
+# dbt/macros, and package macros used in models are stubbed in dbt/.sqlfluff_lib.
+[sqlfluff]
+dialect = snowflake
+templater = jinja
+max_line_length = 120
+# Layout choices made in this repo: aligned "as" aliases inside select lists.
+# LT09 (one select target per line) and RF04 (keywords as identifiers, e.g. year/month in dim_date)
+# are relaxed on purpose; everything else is enforced.
+exclude_rules = LT01, LT05, LT09, RF04, ST06, AM04
+large_file_skip_byte_limit = 40000
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = dbt/macros
+library_path = dbt/.sqlfluff_lib
+
+[sqlfluff:templater:jinja:context]
+unknown_key = -1
+date_spine_start = 2020-01-01
+date_spine_end = 2031-01-01
+headcount_start = 2025-07-31
+
+[sqlfluff:indentation]
+tab_space_size = 4
+indented_joins = False
+indented_using_on = True
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+[sqlfluff:rules:capitalisation.identifiers]
+extended_capitalisation_policy = lower
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = lower
+[sqlfluff:rules:capitalisation.types]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:aliasing.table]
+aliasing = explicit
+[sqlfluff:rules:aliasing.column]
+aliasing = explicit
+[sqlfluff:rules:ambiguous.column_references]
+group_by_and_order_by_style = consistent
+[sqlfluff:rules:convention.terminator]
+multiline_newline = False
+[sqlfluff:rules:convention.casting_style]
+preferred_type_casting_style = shorthand

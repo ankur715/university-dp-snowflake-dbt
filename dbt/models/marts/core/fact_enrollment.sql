@@ -59,12 +59,14 @@ with_student as (
         )                                                           as student_key
     from enriched
     left join dim_student as as_of_version
-        on enriched.student_id = as_of_version.student_id
-        and enriched.effective_ts >= as_of_version.valid_from
-        and enriched.effective_ts < as_of_version.valid_to
+        on
+            enriched.student_id = as_of_version.student_id
+            and enriched.effective_ts >= as_of_version.valid_from
+            and enriched.effective_ts < as_of_version.valid_to
     left join dim_student as current_version
-        on enriched.student_id = current_version.student_id
-        and current_version.is_current
+        on
+            enriched.student_id = current_version.student_id
+            and current_version.is_current
 ),
 
 measures as (
@@ -89,13 +91,18 @@ final as (
         grade_letter,
         is_counted_for_credit,
         credits_attempted_calc::number(4, 1)                        as credits_attempted,
-        iff(enroll_status = 'COMPLETED' and is_passing,
-            credits_attempted_calc, 0)::number(4, 1)                as credits_earned,
-        iff(enroll_status = 'COMPLETED' and counts_in_gpa,
-            credits_attempted_calc, 0)::number(4, 1)                as gpa_credits,
+        iff(
+            enroll_status = 'COMPLETED' and is_passing, credits_attempted_calc, 0
+        )::number(4, 1)                                             as credits_earned,
+        iff(
+            enroll_status = 'COMPLETED' and counts_in_gpa, credits_attempted_calc, 0
+        )::number(4, 1)                                             as gpa_credits,
         grade_point_value,
-        iff(enroll_status = 'COMPLETED' and counts_in_gpa,
-            grade_point_value * credits_attempted_calc, 0)::number(6, 2) as grade_points,
+        iff(
+            enroll_status = 'COMPLETED' and counts_in_gpa,
+            grade_point_value * credits_attempted_calc,
+            0
+        )::number(6, 2)                                             as grade_points,
         source_enrollment_count,
         updated_at                                                  as source_updated_at
     from measures

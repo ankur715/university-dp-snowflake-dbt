@@ -9,7 +9,7 @@ spine as (
 ),
 
 days as (
-    select cast(date_day as date) as date_day from spine
+    select date_day::date as date_day from spine
 ),
 
 calendar as (
@@ -26,9 +26,11 @@ calendar as (
         dayofweekiso(date_day) in (6, 7)                            as is_weekend,
         -- independent of the session's WEEK_START parameter
         dateadd(day, 1 - dayofweekiso(date_day), date_day)          as week_start_date,
-        iff(month(date_day) >= 7,
+        iff(
+            month(date_day) >= 7,
             year(date_day) || '-' || (year(date_day) + 1),
-            (year(date_day) - 1) || '-' || year(date_day))          as academic_year
+            (year(date_day) - 1) || '-' || year(date_day)
+        )          as academic_year
     from days
 ),
 

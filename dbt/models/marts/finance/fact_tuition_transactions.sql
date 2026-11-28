@@ -70,12 +70,14 @@ final as (
         t.signed_amount::number(12, 2)                                      as signed_amount
     from transactions as t
     left join dim_student as as_of
-        on t.student_id = as_of.student_id
-        and t.transaction_date::timestamp_ntz >= as_of.valid_from
-        and t.transaction_date::timestamp_ntz < as_of.valid_to
+        on
+            t.student_id = as_of.student_id
+            and t.transaction_date::timestamp_ntz >= as_of.valid_from
+            and t.transaction_date::timestamp_ntz < as_of.valid_to
     left join dim_student as cur
-        on t.student_id = cur.student_id
-        and cur.is_current
+        on
+            t.student_id = cur.student_id
+            and cur.is_current
     left join dim_term as dt
         on t.term_id = dt.term_id
 )

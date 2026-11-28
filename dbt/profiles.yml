@@ -1,0 +1,31 @@
+# dbt Core profile for GitHub Actions (CI + production deploy). No secrets in this file:
+# every credential comes from environment variables set from GitHub secrets.
+# dbt Cloud ignores this file (it uses its own connection + credentials).
+northfield:
+  target: ci
+  outputs:
+    ci:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('DBT_SNOWFLAKE_USER', 'SVC_NF_DBT') }}"
+      private_key_path: "{{ env_var('DBT_SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      role: NF_TRANSFORMER
+      database: NF_ANALYTICS
+      warehouse: NF_WH
+      # one schema family per pull request, e.g. ci_pr_12_staging / ci_pr_12_marts
+      schema: "{{ env_var('DBT_CI_SCHEMA', 'ci_local') }}"
+      threads: 4
+      query_tag: dbt-ci
+      client_session_keep_alive: false
+    prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('DBT_SNOWFLAKE_USER', 'SVC_NF_DBT') }}"
+      private_key_path: "{{ env_var('DBT_SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      role: NF_TRANSFORMER
+      database: NF_ANALYTICS
+      warehouse: NF_WH
+      schema: analytics          # generate_schema_name maps custom schemas to staging / marts / ...
+      threads: 4
+      query_tag: dbt-prod
+      client_session_keep_alive: false

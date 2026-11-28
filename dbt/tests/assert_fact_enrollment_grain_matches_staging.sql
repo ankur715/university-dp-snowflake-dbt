@@ -7,8 +7,9 @@ expected as (
     from (
         select distinct student_id, section_id
         from {{ ref('stg_legacy_sis__enrollments') }}
-        where student_id is not null
-          and section_id is not null
+        where
+            student_id is not null
+            and section_id is not null
     )
 ),
 

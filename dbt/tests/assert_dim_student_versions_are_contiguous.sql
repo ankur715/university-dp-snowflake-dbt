@@ -18,8 +18,9 @@ versions as (
 gaps_or_overlaps as (
     select student_id, student_key, 'gap_or_overlap' as issue
     from versions
-    where next_valid_from is not null
-      and next_valid_from <> valid_to
+    where
+        next_valid_from is not null
+        and next_valid_from <> valid_to
 ),
 
 current_count as (
