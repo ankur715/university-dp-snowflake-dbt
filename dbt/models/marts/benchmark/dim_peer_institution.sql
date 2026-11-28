@@ -15,6 +15,7 @@ final as (
         city,
         state,
         ownership,
+        coalesce(ownership_code = 1, false)                                 as is_public,
         locale_code,
         school_url,
         undergrad_enrollment,
