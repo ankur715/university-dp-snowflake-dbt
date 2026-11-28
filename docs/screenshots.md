@@ -1,5 +1,7 @@
 # Screenshot checklist (Phase 1)
 
+**Status: all 14 captured on 2026-11-28** (see the README). Notes: #8 groups the load log by run *and* status so the two failed re-runs (before the `LOAD_SKIPPED` fix) and the safe re-run are visible; #12 and #13 query the dev build (`dbt_dev_marts`) because the Production environment isn't set up yet; #7 and #9 are the real terminal output rendered in a terminal frame with the home path shortened.
+
 Save as JPG (or PNG) in [`pics/`](../pics/) using the file names below. The README embeds them.
 Take each screenshot **after** the runbook step in the "When" column has worked.
 

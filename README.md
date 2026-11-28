@@ -81,9 +81,53 @@ python -m data_generator.daily_changes          # make a day of changes, then ex
 ```
 Then run `dbt build` in dbt Cloud.
 
+## Phase 1 results (live run, 2026-11-28)
+| | |
+|---|---|
+| Source | 17 tables, 64,021 rows in Neon, with deliberate mess (177 duplicate rows, 108 re-enrolments, 13 status spellings, 399 non-ISO birth dates) |
+| First load | Full extract + `COPY INTO`: 64,021 rows, 17/17 tables, row counts verified; re-running the same files is a no-op (`ALREADY_LOADED`) |
+| Incremental | After one day of changes: 2,770 rows re-read (72 h lookback) instead of 64,021 |
+| dbt | `dbt build` in dbt Cloud: **96/96 pass** (13 models, 80 tests, 1 seed, 1 snapshot) |
+| Marts | `fact_enrollment` 17,481 rows, one per student × section, zero unknown keys; `dim_student` keeps 2 versions for each of the 20 students whose major changed |
+
 ## Screenshots
-Evidence of the running pipeline goes in [`pics/`](pics/). The checklist is in
-[`docs/screenshots.md`](docs/screenshots.md); images are embedded here once captured.
+Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
+
+**Legacy source (Neon Postgres)**
+
+| Row counts | Deliberate mess |
+|---|---|
+| ![Neon row counts](pics/01_neon_legacy_schemas.jpg) | ![Messy legacy data](pics/02_neon_messy_data.jpg) |
+
+**Snowflake setup: cost guardrails and RBAC**
+
+| Warehouse | Resource monitor |
+|---|---|
+| ![NF_WH](pics/03_snowflake_warehouse.jpg) | ![NF_MONTHLY_CAP](pics/04_snowflake_resource_monitor.jpg) |
+| **Role hierarchy** | **Key-pair service users** |
+| ![Roles](pics/05_snowflake_roles.jpg) | ![Service users](pics/06_snowflake_service_user.jpg) |
+
+**Custom ELT: watermarks, idempotent loads, incremental runs**
+
+| First full load | One day of changes → incremental |
+|---|---|
+| ![Extract and load](pics/07_terminal_extract_load.jpg) | ![Daily loop](pics/09_terminal_daily_changes.jpg) |
+
+![Load log audit trail](pics/08_snowflake_load_log.jpg)
+
+**dbt Cloud**
+
+![Lineage](pics/10_dbt_lineage.jpg)
+
+| Build: 96/96 | Docs |
+|---|---|
+| ![dbt build](pics/11_dbt_build_success.jpg) | ![dbt docs](pics/14_dbt_docs.jpg) |
+
+**Marts**
+
+| SCD2 on major (`dim_student`) | Credits and GPA by term (`fact_enrollment`) |
+|---|---|
+| ![SCD2](pics/12_dim_student_scd2.jpg) | ![Metrics](pics/13_fact_enrollment_metrics.jpg) |
 
 ## Cost guardrails
 - One X-Small warehouse, `AUTO_SUSPEND = 60`, `STATEMENT_TIMEOUT_IN_SECONDS = 900`.

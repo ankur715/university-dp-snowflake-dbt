@@ -99,7 +99,17 @@ select student_id, count(*) from nf_analytics.marts.dim_student
 group by 1 having count(*) > 1 limit 20;
 ```
 
-## 3. Recovery
+## 3. Troubleshooting seen during setup
+| Symptom | Cause / fix |
+|---|---|
+| dbt Cloud key-pair test: `failed parsing private key ... pkcs1PrivateKey` | The connection test runs the dbt v2 (Fusion) parser, which wants an **encrypted PKCS#8** key. Encrypt the same key: `openssl pkcs8 -topk8 -v2 aes256 -in svc_nf_dbt.p8 -out svc_nf_dbt_enc.p8` and supply the passphrase. No Snowflake change needed. |
+| `invalid base64 in key body` / `key body is not PKCS#8 DER` | The Private key box doesn't hold the full PEM: it must include the `-----BEGIN/END ENCRYPTED PRIVATE KEY-----` lines (about 30 lines, ~1,900 chars). Clear the box and paste the whole file. |
+| `pkcs8: incorrect password` | Passphrase mismatch. Chrome may autofill the passphrase box; clear it before pasting. |
+| `GRANT ROLE ... TO USER IDENTIFIER($var)` fails | Not supported; build the statement and `EXECUTE IMMEDIATE` it (see `01_rbac.sql`). |
+| Reloading a run reports `LOAD_SKIPPED` | Expected: COPY load metadata already has the file. The loader records `ALREADY_LOADED` and removes the re-staged file. |
+| A key was pasted somewhere it shouldn't be | Rotate: new pair, `alter user ... set rsa_public_key = '<new>'`, `unset rsa_public_key_2`. Check `desc user` fingerprints. |
+
+## 4. Recovery
 | Situation | Action |
 |---|---|
 | Load failed for one table | Re-run `load_snowflake.py --run-dir landing/<run_id>`. The watermark for that table was not advanced, so the next extract also re-reads it. |
