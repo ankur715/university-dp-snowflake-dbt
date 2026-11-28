@@ -132,7 +132,10 @@ def snowflake_metrics(sf: Any, schema: str) -> dict[str, Any]:
     with sf.cursor() as cur:
         counts = {}
         for name, key in (("fact_enrollment", None), ("dim_student", "student_key"),
-                          ("dim_term", "term_key"), ("dim_course_section", "section_key")):
+                          ("dim_term", "term_key"), ("dim_course_section", "section_key"),
+                          ("dim_department", "department_key"), ("dim_employee", "employee_key"),
+                          ("bridge_section_instructor", None), ("fact_headcount_monthly", None),
+                          ("fact_tuition_transactions", None), ("fact_admissions_funnel", None)):
             where = f" where {key} <> -1" if key else ""
             counts[name] = cur.execute(f"select count(*) from {m}.{name}{where}").fetchone()[0]
         current_students = cur.execute(
@@ -141,8 +144,14 @@ def snowflake_metrics(sf: Any, schema: str) -> dict[str, Any]:
             select term_id, count(*), count(distinct iff(credits_attempted > 0, student_id, null)),
                    sum(credits_attempted), sum(credits_earned), sum(gpa_credits), sum(grade_points)
             from {m}.fact_enrollment group by term_id""").fetchall()
+        headcount = cur.execute(f"""
+            select year_month, count(*) from {m}.fact_headcount_monthly group by 1""").fetchall()
+        net_tuition = cur.execute(f"""
+            select term_id, sum(signed_amount) from {m}.fact_tuition_transactions
+            where transaction_type = 'CHARGE' group by 1""").fetchall()
     return {"counts": counts, "current_students": current_students,
-            "terms": {r[0]: r[1:] for r in rows}}
+            "terms": {r[0]: r[1:] for r in rows},
+            "headcount": dict(headcount), "net_tuition": dict(net_tuition)}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -178,6 +187,8 @@ def write_outputs(comparisons: list[Comparison], new: dict[str, Any], computed_a
     for term, t in sorted(new["terms"].items()):
         rows += [("total_credits_attempted", term, d(t[2])), ("total_grade_points", term, d(t[5])),
                  ("total_credits_earned", term, d(t[3])), ("student_headcount", term, d(t[1]))]
+    rows += [("headcount", ym, d(v)) for ym, v in new.get("headcount", {}).items()]
+    rows += [("net_tuition", term, d(v)) for term, v in new.get("net_tuition", {}).items()]
     rows.sort(key=lambda r: (r[0], r[1]))
     with (OUT_DIR / "metrics.csv").open("w", newline="") as fh:
         w = csv.writer(fh)

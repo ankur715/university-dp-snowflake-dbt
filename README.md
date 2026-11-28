@@ -54,21 +54,21 @@ flowchart LR
     FT["Fivetran (Phase 6, optional)"] -. alternative ingestion .-> RAW
 ```
 
-## What's here (Phases 1–3)
+## What's here (Phases 1–4)
 | Path | What |
 |---|---|
 | `data_generator/` | Faker → Neon. `generate.py` (initial load: 2,000 students, 3 terms, HR, finance, admissions, with deliberate mess) and `daily_changes.py` (major changes, transfers, adds/drops, late-arriving rows) |
 | `shared/` | Source contract and mart spec shared with the sibling repos |
 | `snowflake/00_setup.sql`, `01_rbac.sql` | Warehouse + resource monitor, databases, stage, file format, control tables; roles, key-pair service users, grants |
-| `ingestion/` | Incremental extractor (watermark + lookback, streaming server-side cursor) and loader (PUT/COPY, schema-drift handling, row-count check, load log) |
-| `dbt/` | Staging (SIS), `int_enrollments__deduplicated`, `snap_legacy_sis__students`, `dim_student` (SCD2), `dim_term`, `dim_course_section`, `dim_date`, `fact_enrollment`, generic + singular tests, `grade_scale` seed |
+| `ingestion/` | Incremental Postgres extractor (watermark + lookback, streaming server-side cursor), College Scorecard REST extractor (pagination, rate limits, backoff), and one loader for both (PUT/COPY, schema-drift handling, row-count check, load log) |
+| `dbt/` | 17 staging models (SIS, HR, finance, Scorecard); SCD2 `dim_student` (snapshot) and `dim_employee` (from job history); `dim_department` (recursive hierarchy), `dim_term`, `dim_course_section`, `dim_date`, `dim_peer_institution`; `bridge_section_instructor`; facts: enrollment (transaction), tuition (transaction), headcount (periodic snapshot), admissions funnel (accumulating snapshot); 200+ tests; governance post-hooks; run log |
 | `legacy/` | The legacy nightly batch, reproduced: bash jobs with UTC logging, lock files, retries, documented exit codes and a `job_runs` control table; full-refresh SQL building the `legacy_rpt` mart; `crontab.txt` |
 | `migration/` | `job_inventory.csv` (15 legacy jobs mapped to new components and waves), `reconcile.py` (legacy vs Snowflake, with measured known differences), `cutover_plan.md` |
 | `quality/soda/` | Soda Core checks on RAW: volume, freshness, schema contract, mess budgets (run before dbt) |
 | `snowflake/02–04` | Masking + row access policies (`NF_GOVERNANCE`), network rule/policy, monitoring views + suspended alert |
 | `reconciliation/` | Latest `metrics.csv` (shared cross-platform format) and the legacy-vs-Snowflake report |
 | `.github/workflows/` | `elt_incremental.yml` (extract → load → optional dbt Cloud job) and `legacy_nightly.yml` (bash jobs on Ubuntu with real `psql`) |
-| `docs/` | Runbook (setup + operations), architecture decisions, security, networking, interview talking points |
+| `docs/` | Runbook (setup + operations), architecture decisions, security, networking, generated data dictionary, interview talking points |
 
 ## Quick start
 Full steps, including the Snowflake/dbt Cloud UI clicks, are in [`docs/runbook.md`](docs/runbook.md).
@@ -111,6 +111,15 @@ Then run `dbt build` in dbt Cloud.
 | Row access | `NF_REPORTER_SOE` sees 357 of 2,020 student versions (3 Engineering departments), 3,237 of 17,481 enrollments |
 | Observability | dbt run log in Snowflake, `V_LOAD_HEALTH` / credits / slow-query views, suspended stale-data alert, GitHub issue on workflow failure |
 | Network | dbt-Cloud-only network policy created; attachment deferred (documented in [networking.md](docs/networking.md)) |
+
+## Phase 4 results: remaining domains (2026-11-28)
+| | |
+|---|---|
+| dbt | **209/209 pass** on the first build: 13 new models, about 100 new tests, contiguity test for the employee SCD2, bridge-weight test |
+| Ties to source | Net tuition per term equals Neon exactly (FA2025 $11,562,090.00, SP2026 $13,376,090.00, FA2026 $14,700,795.00); FA2025 funnel 2,304 → 1,366 → 702 → 591 matches Neon |
+| Star schema | 4 fact types: transaction (enrollment, tuition), periodic snapshot (monthly headcount, 16 months), accumulating snapshot (admissions funnel); many-to-many bridge (69 co-taught sections) |
+| REST | College Scorecard API: 167 NY peers in 2 paginated calls, rate-limit aware, loaded through the same loader as Postgres |
+| Reconciliation | `metrics.csv` now carries every MART_SPEC metric: row counts (10 marts), headcount (16 months), net tuition (3 terms), credits and grade points |
 
 ## Screenshots
 Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
@@ -163,6 +172,12 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 |---|---|
 | ![Governance](pics/17_governance_by_role.jpg) | ![Soda](pics/18_soda_raw_checks.jpg) |
 
+**Phase 4: REST ingestion and the remaining marts**
+
+| College Scorecard API → RAW | Funnel, tuition, headcount × hierarchy, peers |
+|---|---|
+| ![Scorecard API](pics/19_scorecard_api.jpg) | ![Phase 4 marts](pics/20_phase4_marts.jpg) |
+
 ## Cost guardrails
 - One X-Small warehouse, `AUTO_SUSPEND = 60`, `STATEMENT_TIMEOUT_IN_SECONDS = 900`.
 - Resource monitor `NF_MONTHLY_CAP`: 10 credits/month, notify at 50% and 80%, suspend at 100%.
@@ -174,6 +189,6 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 1. ✅ MVP: generator, contracts, Snowflake setup + RBAC, incremental ELT, core SIS marts
 2. ✅ Legacy bash jobs + nightly workflow, job inventory, legacy-vs-new reconciliation, cutover plan
 3. ✅ dbt_expectations, freshness SLAs, Soda, alerting, masking / row access / network policies
-4. HR, finance, admissions marts, instructor bridge, College Scorecard API
+4. ✅ HR, finance, admissions marts, instructor bridge, College Scorecard API
 5. CI/CD: sqlfluff, slim CI with `state:modified+ --defer`, CI schema cleanup
 6. Fivetran comparison (cost, latency, effort)

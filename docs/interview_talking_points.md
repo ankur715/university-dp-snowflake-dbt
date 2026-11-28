@@ -106,3 +106,35 @@ Format: **Problem → Decision → Trade-off → Requirement it maps to.**
   unattached because reconciliation still runs from a laptop as that user. Documented the path
   to attach it, plus three options for the loader (static-IP runners, self-hosted, PrivateLink).
   → *Networking, security trade-offs.*
+
+## Phase 4: Remaining domains
+
+- **Two SCD2 strategies, chosen by what the source gives you.**
+  Decision: students' majors are overwritten in the source, so a dbt snapshot creates the
+  history. HR already keeps assignment history in `job_history`, so `dim_employee` versions come
+  straight from it (no snapshot, history back to the hire date). Both are guarded by the same
+  contiguity test. Trade-off: snapshot history only starts at the first capture; source history
+  is only as good as the source. → *Dimensional modeling, SCD2.*
+
+- **All four fact patterns in one warehouse.**
+  Decision: transaction (enrollment, tuition charges/payments with a signed amount), periodic
+  snapshot (monthly headcount, department as of month end), accumulating snapshot (admissions
+  funnel with milestone date keys and lags), and a weighted bridge for co-taught sections
+  (weights sum to 1, so instructor credit hours never double count). → *Kimball modeling.*
+
+- **Advanced SQL where it earns its keep.**
+  Decision: a recursive CTE flattens the department hierarchy (the ANSI equivalent of Oracle
+  `CONNECT BY` / `SYS_CONNECT_BY_PATH`). Point-in-time SCD2 joins attach the major or
+  department valid on the event date. `QUALIFY` dedupes append-only RAW. → *Advanced SQL, Oracle migration.*
+
+- **REST ingestion that respects the provider.**
+  Decision: a stdlib-only extractor for the College Scorecard API with page-number pagination,
+  field projection, `X-RateLimit-Remaining` awareness, `Retry-After` and exponential backoff,
+  and a row-count check against the API's total. It writes the same landing format as the
+  Postgres extractor, so one loader serves both. Trade-off: a demo key limits refresh frequency,
+  which is fine for annual federal data. → *REST APIs, ingestion design.*
+
+- **Proving totals tie out.**
+  Decision: net tuition per term and funnel counts were checked against the Neon source to the
+  cent and the row. `metrics.csv` now exports every cross-platform metric for the Databricks and
+  Fabric repos. → *Data validation, cross-platform migration.*

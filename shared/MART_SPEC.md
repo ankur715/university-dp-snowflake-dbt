@@ -90,9 +90,14 @@ Grain: one row per section (course attributes flattened in). Key = hash(`section
 course_number, course_code` (`'CS 101'`), `course_title, credit_hours, course_level,
 department_id, primary_instructor_employee_id, modality` (IN_PERSON/ONLINE/HYBRID), `capacity`.
 
-### dim_employee ⏳ Phase 4 (SCD2 on department and position title)
-### dim_department ⏳ Phase 4 (department → school hierarchy flattened)
-### bridge_section_instructor ⏳ Phase 4
+### dim_employee ✅ (SCD2 on department and position title)
+Grain: one row per employee per **assignment** in `legacy_hr.job_history` (the source keeps its own
+history, so no snapshot is needed). `valid_from = effective_date`, `valid_to = end_date + 1 day`
+(exclusive; 9999-12-31 when open). Type 1: name, email (masked), employment type. Salary excluded.
+### dim_department ✅ (department → school hierarchy flattened)
+Recursive CTE over `parent_department_id`: `hierarchy_level` (1 university, 2 school, 3 department),
+`hierarchy_path` ("Northfield University > School … > Department"), `school_office_id`.
+### bridge_section_instructor ✅
 Grain: section × instructor; `allocation_weight` = `allocation_pct / 100`, sums to 1.0 per section.
 
 ---
@@ -126,15 +131,15 @@ Deduplication rules, in order:
 
 Term GPA = `sum(grade_points) / nullif(sum(gpa_credits), 0)`.
 
-### fact_tuition_transactions ⏳ Phase 4
+### fact_tuition_transactions ✅
 Grain: one row per charge **or** payment. `transaction_type` (CHARGE / PAYMENT),
 `signed_amount` (charges +, reversals −, payments −), so `sum(signed_amount)` = balance owed.
 
-### fact_headcount_monthly ⏳ Phase 4 (periodic snapshot)
-Grain: employee × month-end, active employees only (hire_date ≤ month end and
+### fact_headcount_monthly ✅ (periodic snapshot)
+Grain: employee × month-end from **2025-07-31** to the last completed month end, active employees only (hire_date ≤ month end and
 (termination_date is null or > month end); bad rows with termination < hire excluded).
 
-### fact_admissions_funnel ⏳ Phase 4 (accumulating snapshot)
+### fact_admissions_funnel ✅ (accumulating snapshot)
 Grain: one row per application; milestone date keys for applied / admitted / deposited / enrolled,
 plus lag-in-days measures between milestones.
 
@@ -155,8 +160,8 @@ snowflake,net_tuition,FA2025,9231475.00,2026-11-27T12:00:00Z
 | row_count | mart name | `count(*)` excluding unknown-member rows |
 | total_credits_attempted | term_id | `sum(fact_enrollment.credits_attempted)` |
 | total_grade_points | term_id | `sum(fact_enrollment.grade_points)` |
-| headcount | `YYYY-MM` | `count(*)` in fact_headcount_monthly (Phase 4) |
-| net_tuition | term_id | `sum(signed_amount)` of charges only, i.e. charges − reversals (Phase 4) |
+| headcount | `YYYY-MM` | `count(*)` in fact_headcount_monthly |
+| net_tuition | term_id | `sum(signed_amount)` of charges only, i.e. charges − reversals |
 
 Rules: numbers formatted without thousands separators, `.` decimal; rows sorted by metric,
 dimension. Reconcile only after all repos have loaded from the **same** Neon state (pause

@@ -1,6 +1,6 @@
 # Legacy vs Snowflake reconciliation
 
-Computed 2026-11-28T03:11:28Z. **14 match, 6 explained, 0 mismatch.**
+Computed 2026-11-28T16:17:20Z. **14 match, 6 explained, 0 mismatch.**
 
 | metric | dimension | legacy | snowflake | diff | expected_diff | status |
 |---|---|---|---|---|---|---|
