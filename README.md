@@ -129,6 +129,7 @@ Then run `dbt build` in dbt Cloud.
 | Deploy | `ci` deploy job: `dbt build --target prod` **209/209** in 27 s on dbt Core 1.12.7; production manifest published as an artifact |
 | Slim CI | PR [#1](https://github.com/ankur715/university-dp-snowflake-dbt/pull/1): **6 nodes in 6 s** (the changed model and its tests), deferring unchanged parents to production, vs 210 nodes / 31 s for a full build |
 | Pipelines on Ubuntu | `elt-incremental` (750 incremental rows, Soda warn surfaced as an annotation) and `legacy-nightly` (real `psql`) both green |
+| Merge → deploy → cleanup | Merging PR #1 deployed to prod (**210/210**) and dropped all 6 `CI_PR_1_*` schemas |
 | Guard rails | Snowflake jobs gated by `DBT_CI_ENABLED`; keys written to `/tmp` and deleted in the same job; CI schema drop refuses anything not `ci_pr_*` |
 
 ## Screenshots

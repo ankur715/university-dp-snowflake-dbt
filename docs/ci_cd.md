@@ -32,6 +32,7 @@ GitHub runner because:
 | `ci` (manual deploy) | lint ✅, deploy ✅: `dbt build --target prod` PASS=209, production manifest artifact published |
 | PR #1 first push | slim-ci ✅ but **full build** (210 nodes, 31 s): the manifest lookup only matched `push` runs, and the deploy had been manual |
 | PR #1 after the fix | slim-ci ✅ **6 nodes, 6 s**: "using production manifest from run …"; `stg_scorecard__institutions` deferred to prod |
+| PR #1 merged (squash) | deploy on merge ✅ PASS=210 (incl. the new `is_public` test); cleanup ✅ dropped all 6 `CI_PR_1_*` schemas, 0 left |
 | `legacy-nightly` | ✅ with the real `psql` client |
 | `elt-incremental` | ✅ 750 rows incremental; Soda exit 1 (HR warning) surfaced as an annotation without blocking |
 | First ever `ci` run | ❌ workflow file rejected: `runner.temp` isn't available in job-level `env`. Fixed by using a fixed key path |
