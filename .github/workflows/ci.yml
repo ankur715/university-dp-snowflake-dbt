@@ -70,11 +70,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
-                     --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
-                                   --name prod-manifest --dir prod-state 2>/dev/null; then
-            echo "found=true" >> "$GITHUB_OUTPUT"; echo "using manifest from run $run_id"
+          # newest prod-manifest artifact produced on main (by a push or a manual deploy)
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=prod-manifest&per_page=20" \
+                     --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")][0].workflow_run.id')
+          if [ -n "$run_id" ] && [ "$run_id" != "null" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+                                   --name prod-manifest --dir prod-state; then
+            echo "found=true" >> "$GITHUB_OUTPUT"; echo "using production manifest from run $run_id"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"; echo "no production manifest yet: full build"
           fi
