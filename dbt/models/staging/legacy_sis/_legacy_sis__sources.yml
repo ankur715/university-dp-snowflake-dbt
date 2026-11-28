@@ -8,15 +8,32 @@ sources:
     schema: "{{ env_var('DBT_RAW_SIS_SCHEMA', 'LEGACY_SIS') }}"   # Phase 6: point at the Fivetran schema
     config:
       loaded_at_field: _loaded_at
+      # SLA: the nightly load must land within a day. 26 h gives the 01:30 UTC run a 2 h margin;
+      # 50 h means two missed nights. Same thresholds as NF_GOVERNANCE.MONITORING.V_LOAD_HEALTH.
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
     tables:
       - name: terms
         description: Academic terms (FA2024 … SP2027). PK term_id.
+        config:
+          freshness:   # reference data changes rarely; a weekly SLA is enough
+            warn_after: {count: 168, period: hour}
+            error_after: {count: 336, period: hour}
       - name: programs
         description: Degree programs (majors). PK program_id.
+        config:
+          freshness:   # reference data changes rarely; a weekly SLA is enough
+            warn_after: {count: 168, period: hour}
+            error_after: {count: 336, period: hour}
       - name: students
         description: Students with their CURRENT major (overwritten on change). PK student_id.
       - name: courses
         description: Course catalogue. PK course_id.
+        config:
+          freshness:   # reference data changes rarely; a weekly SLA is enough
+            warn_after: {count: 168, period: hour}
+            error_after: {count: 336, period: hour}
       - name: sections
         description: Course sections offered per term. PK section_id.
       - name: section_instructors

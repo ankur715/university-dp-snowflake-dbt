@@ -18,6 +18,10 @@ vars:
   unknown_key: -1
   date_spine_start: "2020-01-01"
   date_spine_end: "2031-01-01"     # exclusive
+  "dbt_date:time_zone": "UTC"      # dbt_expectations -> dbt_date; UTC everywhere
+  governance_schema: NF_GOVERNANCE.POLICIES
+  apply_governance: true           # masking + row access post-hook on marts
+  reporter_roles: ["nf_reporter", "nf_reporter_soe"]
 
 # Schemas: prod -> staging / intermediate / marts / snapshots / seeds
 #          dev & CI -> <target.schema>_<name>   (see macros/generate_schema_name.sql)
@@ -35,8 +39,10 @@ models:
     marts:
       +schema: marts
       +materialized: table
+      +post-hook:
+        - "{{ apply_governance_policies() }}"
       +grants:
-        select: ["nf_reporter"]
+        select: ["nf_reporter", "nf_reporter_soe"]
 
 seeds:
   northfield_dw:
@@ -44,3 +50,4 @@ seeds:
 
 on-run-end:
   - "{{ grant_reporter_usage(schemas) }}"
+  - "{{ log_run_results(results) }}"

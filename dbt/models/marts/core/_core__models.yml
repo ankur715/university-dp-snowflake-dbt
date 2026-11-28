@@ -30,6 +30,12 @@ models:
 
   - name: dim_term
     description: One row per academic term, plus unknown member (-1).
+    data_tests:
+      - dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B:
+          arguments:
+            column_A: end_date
+            column_B: start_date
+            row_condition: "term_key <> -1"
     columns:
       - name: term_key
         description: Surrogate key, key_hash(term_id); identical on all three platforms.
@@ -55,7 +61,12 @@ models:
         description: True if today falls within the term (evaluated at build time).
 
   - name: dim_course_section
-    description: One row per section with course attributes flattened in, plus unknown member (-1).
+    description: >
+      One row per section with course attributes flattened in, plus unknown member (-1).
+      Row access policy: school-scoped roles see only their departments' sections.
+    config:
+      meta:
+        row_access_policy: {policy: rap_department_scope, column: department_id}
     columns:
       - name: section_key
         description: Surrogate key, key_hash(section_id).
@@ -79,6 +90,11 @@ models:
         description: Course title.
       - name: credit_hours
         description: Catalogue credit hours.
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_in_set:
+              arguments:
+                value_set: [1, 3, 4]
+                row_condition: "section_key <> -1"
       - name: course_level
         description: LOWER / UPPER / GRAD.
       - name: department_id
@@ -95,7 +111,16 @@ models:
       Student dimension. SCD2 on major (program_*), built from snap_legacy_sis__students; all
       other attributes are type 1 (current value on every version). First version is back-dated
       to 1900-01-01. Includes unknown member (-1).
+      Governance: email and birth_date are masked unless NF_PII_READER is in session; rows are
+      filtered by the department that owns the major (rap_department_scope).
+    config:
+      meta:
+        row_access_policy: {policy: rap_department_scope, column: program_department_id}
     data_tests:
+      - dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B:
+          arguments:
+            column_A: valid_to
+            column_B: valid_from
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: ["student_id", "valid_from"]
@@ -108,6 +133,11 @@ models:
         data_tests: [not_null]
       - name: student_number
         description: Public student number.
+        data_tests:
+          - dbt_expectations.expect_column_values_to_match_regex:
+              arguments:
+                regex: "^N[0-9]{7}$"
+                row_condition: "student_key <> -1"
       - name: first_name
         description: First name (type 1).
       - name: last_name
@@ -115,9 +145,13 @@ models:
       - name: preferred_name
         description: Preferred name (type 1).
       - name: email
-        description: Email (type 1). PII.
+        description: Email (type 1). PII — masked to *****@domain without NF_PII_READER.
+        config:
+          meta: {masking_policy: mp_email, pii: true}
       - name: birth_date
-        description: Parsed birth date (type 1). PII.
+        description: Parsed birth date (type 1). PII — truncated to the year without NF_PII_READER.
+        config:
+          meta: {masking_policy: mp_birth_date, pii: true}
       - name: gender
         description: F / M / X / U (type 1).
       - name: residency
@@ -152,6 +186,10 @@ models:
       Transaction fact, one row per student × section × term. Measures follow
       shared/MART_SPEC.md so totals reconcile across Snowflake, Databricks and Fabric.
     data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between:
+          arguments:
+            min_value: 10000      # a sudden drop means a broken load, not fewer students
+            max_value: 200000
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: ["student_id", "section_id"]
@@ -214,12 +252,18 @@ models:
         description: True for ENROLLED, COMPLETED and WITHDRAWN (drops carry no credit).
       - name: credits_attempted
         description: Credits attempted (0 for drops).
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 6}
       - name: credits_earned
         description: Credits earned — COMPLETED with a passing grade.
       - name: gpa_credits
         description: Credits in the GPA denominator — COMPLETED with a GPA-bearing grade.
       - name: grade_point_value
         description: 4.0-scale value of the grade (null if not GPA-bearing).
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 4}
       - name: grade_points
         description: Quality points = grade_point_value × gpa_credits. Term GPA = sum(grade_points) / sum(gpa_credits).
       - name: source_enrollment_count
