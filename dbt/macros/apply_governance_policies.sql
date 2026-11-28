@@ -8,7 +8,7 @@
         - name: dim_student
           config:
             meta:
-              row_access_policy: {policy: rap_department_scope, column: program_department_id}
+              rls_policy: {policy: rap_department_scope, column: program_department_id}
           columns:
             - name: email
               config:
@@ -32,12 +32,9 @@
             {% endif %}
         {% endfor %}
 
-        {# dbt >= 1.10 exposes custom meta via config.meta_get (avoids a deprecation warning) #}
-        {% if config.meta_get is defined %}
-            {% set rap = config.meta_get('row_access_policy') %}
-        {% else %}
-            {% set rap = model_meta.get('row_access_policy') %}
-        {% endif %}
+        {# Key is `rls_policy`, not `row_access_policy`: newer dbt-snowflake has a native config of
+           that name and warns when it finds one under meta. #}
+        {% set rap = model_meta.get('rls_policy') %}
         {% if rap %}
             {% do run_query('alter table ' ~ this ~ ' add row access policy ' ~ gov ~ '.'
                             ~ rap['policy'] ~ ' on (' ~ rap['column'] ~ ')') %}

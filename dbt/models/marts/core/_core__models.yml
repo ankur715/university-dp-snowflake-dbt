@@ -66,7 +66,7 @@ models:
       Row access policy: school-scoped roles see only their departments' sections.
     config:
       meta:
-        row_access_policy: {policy: rap_department_scope, column: department_id}
+        rls_policy: {policy: rap_department_scope, column: department_id}
     columns:
       - name: section_key
         description: Surrogate key, key_hash(section_id).
@@ -115,7 +115,7 @@ models:
       filtered by the department that owns the major (rap_department_scope).
     config:
       meta:
-        row_access_policy: {policy: rap_department_scope, column: program_department_id}
+        rls_policy: {policy: rap_department_scope, column: program_department_id}
     data_tests:
       - dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B:
           arguments:

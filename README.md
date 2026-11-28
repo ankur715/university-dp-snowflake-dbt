@@ -54,7 +54,7 @@ flowchart LR
     FT["Fivetran (Phase 6, optional)"] -. alternative ingestion .-> RAW
 ```
 
-## What's here (Phases 1–2)
+## What's here (Phases 1–3)
 | Path | What |
 |---|---|
 | `data_generator/` | Faker → Neon. `generate.py` (initial load: 2,000 students, 3 terms, HR, finance, admissions, with deliberate mess) and `daily_changes.py` (major changes, transfers, adds/drops, late-arriving rows) |
@@ -64,9 +64,11 @@ flowchart LR
 | `dbt/` | Staging (SIS), `int_enrollments__deduplicated`, `snap_legacy_sis__students`, `dim_student` (SCD2), `dim_term`, `dim_course_section`, `dim_date`, `fact_enrollment`, generic + singular tests, `grade_scale` seed |
 | `legacy/` | The legacy nightly batch, reproduced: bash jobs with UTC logging, lock files, retries, documented exit codes and a `job_runs` control table; full-refresh SQL building the `legacy_rpt` mart; `crontab.txt` |
 | `migration/` | `job_inventory.csv` (15 legacy jobs mapped to new components and waves), `reconcile.py` (legacy vs Snowflake, with measured known differences), `cutover_plan.md` |
+| `quality/soda/` | Soda Core checks on RAW: volume, freshness, schema contract, mess budgets (run before dbt) |
+| `snowflake/02–04` | Masking + row access policies (`NF_GOVERNANCE`), network rule/policy, monitoring views + suspended alert |
 | `reconciliation/` | Latest `metrics.csv` (shared cross-platform format) and the legacy-vs-Snowflake report |
 | `.github/workflows/` | `elt_incremental.yml` (extract → load → optional dbt Cloud job) and `legacy_nightly.yml` (bash jobs on Ubuntu with real `psql`) |
-| `docs/` | Runbook (setup), architecture decisions, interview talking points |
+| `docs/` | Runbook (setup + operations), architecture decisions, security, networking, interview talking points |
 
 ## Quick start
 Full steps, including the Snowflake/dbt Cloud UI clicks, are in [`docs/runbook.md`](docs/runbook.md).
@@ -99,6 +101,16 @@ Then run `dbt build` in dbt Cloud.
 | Legacy nightly | `legacy/jobs/nightly.sh`: 3 jobs, 11 s, all SUCCESS in `legacy_rpt.job_runs`. Exit codes 0/2/3/4/5 exercised (success, config, lock held, upstream missing, SQL failure); stale-lock recovery tested |
 | Reconciliation | **20 comparisons: 14 MATCH, 6 EXPLAINED, 0 MISMATCH** ([report](reconciliation/legacy_vs_snowflake.md)) |
 | Explained | R1: legacy keeps both rows of a drop + re-enrol pair (+113 rows). R2: legacy grade points use a ~1%-wrong column (+33.90 / +19.90 per term). Both sized from the source on every run |
+
+## Phase 3 results: quality, observability, security (2026-11-28)
+| | |
+|---|---|
+| dbt | **104/104 pass** (+8 `dbt_expectations`: ranges, regex, row-count bounds, date-pair order); source freshness 11/11 within the 26 h SLA |
+| Soda on RAW | legacy_sis 16/16 pass; legacy_hr 9 pass + 1 **warn** (2 employees terminated before hire, a contract-documented defect) |
+| Masking | email → `*****@domain`, birth date → year, RAW salary → NULL unless `NF_PII_READER` |
+| Row access | `NF_REPORTER_SOE` sees 357 of 2,020 student versions (3 Engineering departments), 3,237 of 17,481 enrollments |
+| Observability | dbt run log in Snowflake, `V_LOAD_HEALTH` / credits / slow-query views, suspended stale-data alert, GitHub issue on workflow failure |
+| Network | dbt-Cloud-only network policy created; attachment deferred (documented in [networking.md](docs/networking.md)) |
 
 ## Screenshots
 Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
@@ -145,6 +157,12 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 |---|---|
 | ![Legacy nightly](pics/15_legacy_nightly.jpg) | ![Reconciliation](pics/16_reconciliation.jpg) |
 
+**Phase 3: governance and RAW data quality**
+
+| Same query, three roles (masking + row access) | Soda Core on RAW |
+|---|---|
+| ![Governance](pics/17_governance_by_role.jpg) | ![Soda](pics/18_soda_raw_checks.jpg) |
+
 ## Cost guardrails
 - One X-Small warehouse, `AUTO_SUSPEND = 60`, `STATEMENT_TIMEOUT_IN_SECONDS = 900`.
 - Resource monitor `NF_MONTHLY_CAP`: 10 credits/month, notify at 50% and 80%, suspend at 100%.
@@ -155,7 +173,7 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 ## Roadmap
 1. ✅ MVP: generator, contracts, Snowflake setup + RBAC, incremental ELT, core SIS marts
 2. ✅ Legacy bash jobs + nightly workflow, job inventory, legacy-vs-new reconciliation, cutover plan
-3. dbt_expectations, freshness SLAs, Soda, alerting, masking / row access / network policies
+3. ✅ dbt_expectations, freshness SLAs, Soda, alerting, masking / row access / network policies
 4. HR, finance, admissions marts, instructor bridge, College Scorecard API
 5. CI/CD: sqlfluff, slim CI with `state:modified+ --defer`, CI schema cleanup
 6. Fivetran comparison (cost, latency, effort)

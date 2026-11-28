@@ -25,3 +25,6 @@ logs/
 .DS_Store
 .vscode/
 .idea/
+
+# dbt Cloud regenerates this on every `dbt deps`; versions are pinned by ranges in packages.yml
+dbt/package-lock.yml
