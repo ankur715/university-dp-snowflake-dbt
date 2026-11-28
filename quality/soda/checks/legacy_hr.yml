@@ -1,0 +1,40 @@
+# RAW checks for legacy_hr (dim_employee arrives in Phase 4; these guard the landing now).
+
+checks for employees:
+  - row_count > 100:
+      name: employees volume
+  - freshness(_loaded_at) < 26h:
+      name: employees loaded within the 26h SLA
+  - missing_count(employee_id) = 0
+  - schema:
+      fail:
+        when required column missing: [EMPLOYEE_ID, DEPARTMENT_ID, POSITION_ID, HIRE_DATE, ANNUAL_SALARY, UPDATED_AT, _LOADED_AT]
+  - termination_before_hire:
+      name: termination date before hire date (known legacy defect, contract-documented)
+      termination_before_hire query: |
+        select count(distinct employee_id)
+        from employees
+        where try_to_date(termination_date) < try_to_date(hire_date)
+      warn: when > 0
+      fail: when > 25
+
+checks for job_history:
+  - row_count > 100
+  - freshness(_loaded_at) < 26h
+  - failed rows:
+      name: more than one open assignment per employee in the latest extract
+      fail query: |
+        with latest as (
+            select *
+            from job_history
+            qualify row_number() over (partition by job_history_id order by _loaded_at desc) = 1
+        )
+        select employee_id, count(*) as open_rows
+        from latest
+        where end_date is null
+        group by employee_id
+        having count(*) > 1
+
+checks for departments:
+  - row_count between 20 and 100
+  - missing_count(department_code) = 0

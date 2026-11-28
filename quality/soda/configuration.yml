@@ -1,0 +1,34 @@
+# Soda Core data sources for the RAW landing layer (checks run BEFORE dbt, on what was loaded).
+# Credentials come from env vars; no secrets in this file. Reads as the dbt service user
+# (NF_TRANSFORMER can read RAW and sees PII unmasked, which format checks need).
+#
+#   soda scan -d nf_raw_sis -c quality/soda/configuration.yml quality/soda/checks/legacy_sis.yml
+#   soda scan -d nf_raw_hr  -c quality/soda/configuration.yml quality/soda/checks/legacy_hr.yml
+#
+# Exit codes: 0 all pass | 1 warnings | 2 failures | 3 scan error
+
+data_source nf_raw_sis:
+  type: snowflake
+  account: ${SNOWFLAKE_ACCOUNT}
+  username: ${SODA_SNOWFLAKE_USER}
+  private_key_path: ${SODA_SNOWFLAKE_PRIVATE_KEY_PATH}
+  role: ${SODA_SNOWFLAKE_ROLE}
+  warehouse: NF_WH
+  database: NF_RAW
+  schema: LEGACY_SIS
+  session_parameters:
+    QUERY_TAG: soda-raw-checks
+    TIMEZONE: UTC
+
+data_source nf_raw_hr:
+  type: snowflake
+  account: ${SNOWFLAKE_ACCOUNT}
+  username: ${SODA_SNOWFLAKE_USER}
+  private_key_path: ${SODA_SNOWFLAKE_PRIVATE_KEY_PATH}
+  role: ${SODA_SNOWFLAKE_ROLE}
+  warehouse: NF_WH
+  database: NF_RAW
+  schema: LEGACY_HR
+  session_parameters:
+    QUERY_TAG: soda-raw-checks
+    TIMEZONE: UTC

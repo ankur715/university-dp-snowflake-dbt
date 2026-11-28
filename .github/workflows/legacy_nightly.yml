@@ -19,6 +19,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   nightly:
@@ -59,3 +60,19 @@ jobs:
           name: legacy-nightly-logs-${{ github.run_id }}
           path: logs/
           retention-days: 14
+
+      - name: Alert on failure (open or update a GitHub issue)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          gh label create pipeline-failure --color B60205 --description "Automated pipeline failure" --force >/dev/null
+          existing=$(gh issue list --label pipeline-failure --state open --search "in:title $WORKFLOW" --json number --jq '.[0].number')
+          body="Run failed: $RUN_URL (commit ${GITHUB_SHA::7}, $(date -u +%Y-%m-%dT%H:%M:%SZ)). See docs/runbook.md."
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "Pipeline failure: $WORKFLOW" --label pipeline-failure --body "$body"
+          fi

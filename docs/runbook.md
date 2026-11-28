@@ -80,6 +80,7 @@ select count(*) from nf_raw.legacy_sis.enrollments;
 | `SNOWFLAKE_ACCOUNT` | account identifier |
 | `SNOWFLAKE_LOADER_PRIVATE_KEY` | full contents of `svc_nf_loader.p8` |
 | `SNOWFLAKE_LOADER_PRIVATE_KEY_PASSPHRASE` | its passphrase |
+| `SNOWFLAKE_DBT_PRIVATE_KEY` | contents of `svc_nf_dbt.p8` (unencrypted; used by the Soda step) |
 | `DBT_CLOUD_ACCOUNT_ID`, `DBT_CLOUD_JOB_ID`, `DBT_CLOUD_API_TOKEN` | optional; triggers the job after a load (use a **service token** with Job Admin scope, not a personal token) |
 
 Also add a repository **variable** (not a secret) `DBT_CLOUD_HOST` = the host from dbt Cloud →
@@ -125,6 +126,36 @@ Check the control table: `select * from legacy_rpt.job_runs order by run_id desc
 Local note: Homebrew `psql` 15.4 on this laptop sends a malformed startup packet to Neon. The
 jobs fall back to `legacy/jobs/lib/pysql.py` (psycopg) when no `psql` is on PATH; GitHub Actions
 installs the real client.
+
+## 2b. Operations: quality, freshness, alerts (Phase 3)
+**Order of checks every night:** load → Soda on RAW (landed data usable?) → `dbt build`
+(models correct? 104 tests) → `dbt source freshness` → reconcile (during the parallel run).
+
+| Signal | Where | Thresholds | First action |
+|---|---|---|---|
+| Source freshness | `dbt source freshness`; `NF_GOVERNANCE.MONITORING.V_LOAD_HEALTH` | warn 26 h / error 50 h (reference tables 7 / 14 days) | Did `elt-incremental` run? Check `V_LOAD_FAILURES_7D`, then re-run the load |
+| Soda on RAW | `elt-incremental` step "Data quality on RAW" | exit 1 = warnings (dbt still runs), 2 = failures (job stops) | Read the failed check; schema failures mean the source changed, so update the contract first |
+| dbt tests | dbt Cloud job / Studio | any error fails the job | `dbt build --select <model>+` after fixing |
+| Load failures | `NF_RAW.META.LOAD_LOG` status FAILED | any | Re-run the run dir; watermarks weren't advanced |
+| Pipeline failure | GitHub issue labelled `pipeline-failure` (auto-opened, one per workflow, then comments) | any failed workflow run | Follow the run link; close the issue when green |
+| Stale RAW (in Snowflake) | `ALERT_RAW_STALE` → `ALERT_EVENTS` | WARN/ERROR states | Suspended by default: `alter alert nf_governance.monitoring.alert_raw_stale resume;` |
+| Cost | `V_WAREHOUSE_CREDITS_DAILY`; resource monitor `NF_MONTHLY_CAP` | notify 50/80%, suspend 100% of 10 credits | `V_SLOWEST_QUERIES_7D` for the culprit |
+| dbt run history | `<db>.<obs schema>.DBT_RUN_LOG` (prod: `NF_ANALYTICS.OBSERVABILITY`) | — | `select status, count(*) from ... where invocation_id = ...` |
+
+Run Soda locally (scratch venv, Python 3.11; not part of `requirements.txt`):
+```bash
+python3.11 -m venv /tmp/soda && /tmp/soda/bin/pip install soda-core-snowflake==3.5.6
+SNOWFLAKE_ACCOUNT=... SODA_SNOWFLAKE_USER=SVC_NF_DBT SODA_SNOWFLAKE_ROLE=NF_TRANSFORMER \
+SODA_SNOWFLAKE_PRIVATE_KEY_PATH=~/.snowflake/svc_nf_dbt.p8 \
+/tmp/soda/bin/soda scan -d nf_raw_sis -c quality/soda/configuration.yml quality/soda/checks/legacy_sis.yml
+```
+
+Governance checks (see docs/security.md):
+```sql
+use secondary roles none;
+use role nf_reporter_soe;   -- 3 departments, emails *****@domain
+select count(*), count(distinct program_department_id) from nf_analytics.marts.dim_student;
+```
 
 ## 3. Troubleshooting seen during setup
 | Symptom | Cause / fix |

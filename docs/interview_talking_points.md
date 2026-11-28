@@ -71,3 +71,38 @@ Format: **Problem → Decision → Trade-off → Requirement it maps to.**
   owners, criticality and the reconcile metric that proves each one. Two jobs are retired
   rather than migrated (log purge, stage archive), because managed services make them
   unnecessary. → *Migration planning, stakeholder mapping.*
+
+## Phase 3: Quality, observability, security
+
+- **Two layers of data quality, each with a clear job.**
+  Decision: Soda Core checks the *landed* RAW data (volume, freshness, schema drift, and
+  "mess budgets" such as ≤25% non-ISO birth dates) before dbt runs. dbt tests (104, including
+  `dbt_expectations` ranges, regexes and row-count bounds) check the *modelled* data. Warnings
+  don't block, failures do, and known legacy defects are WARN-level with a ceiling.
+  Trade-off: two tools to maintain, but a broken load stops before it reaches a mart.
+  → *Data quality frameworks, Soda, dbt tests.*
+
+- **PII protection that survives rebuilds.**
+  Decision: Snowflake masking policies (email → `*****@domain`, birth date → year) plus a
+  row-access policy scoped by department, all owned by a governance database dbt can't change.
+  A dbt post-hook re-attaches them after every `CREATE OR REPLACE`, driven by column `meta` in
+  YAML. Verified: an Engineering analyst sees 357 student versions in 3 departments, all masked.
+  Trade-off: `IS_ROLE_IN_SESSION` honours secondary roles, which is documented and tested with
+  `USE SECONDARY ROLES NONE`. → *Data security, FERPA-style controls, RBAC.*
+
+- **Freshness SLAs with one definition.**
+  Decision: 26 h warn / 50 h error, the same thresholds in dbt source freshness, the Snowflake
+  `V_LOAD_HEALTH` view and the (suspended, zero-cost) Snowflake alert. Reference tables get a
+  weekly SLA. → *Observability, SLAs.*
+
+- **Failure alerts without paging infrastructure.**
+  Decision: a failed workflow opens one GitHub issue per pipeline, and later failures comment
+  on it, so there's no alert storm. The dbt run log lands in Snowflake for history beyond the
+  UI. Trade-off: no phone paging; production would route the same signal to Teams or PagerDuty.
+  → *Monitoring, operational support.*
+
+- **Network policy: created, consciously not attached.**
+  Decision: a dbt-Cloud-only network rule and a user-level policy for the dbt service user, left
+  unattached because reconciliation still runs from a laptop as that user. Documented the path
+  to attach it, plus three options for the loader (static-IP runners, self-hosted, PrivateLink).
+  → *Networking, security trade-offs.*

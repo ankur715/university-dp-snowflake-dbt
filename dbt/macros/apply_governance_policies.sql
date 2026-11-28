@@ -32,7 +32,12 @@
             {% endif %}
         {% endfor %}
 
-        {% set rap = model_meta.get('row_access_policy') %}
+        {# dbt >= 1.10 exposes custom meta via config.meta_get (avoids a deprecation warning) #}
+        {% if config.meta_get is defined %}
+            {% set rap = config.meta_get('row_access_policy') %}
+        {% else %}
+            {% set rap = model_meta.get('row_access_policy') %}
+        {% endif %}
         {% if rap %}
             {% do run_query('alter table ' ~ this ~ ' add row access policy ' ~ gov ~ '.'
                             ~ rap['policy'] ~ ' on (' ~ rap['column'] ~ ')') %}
