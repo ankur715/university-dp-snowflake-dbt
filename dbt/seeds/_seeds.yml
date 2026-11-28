@@ -1,0 +1,24 @@
+seeds:
+  - name: grade_scale
+    description: >
+      Conformed letter-grade → 4.0-scale mapping shared by all three platform repos
+      (shared/MART_SPEC.md). Used instead of the legacy grades.grade_points column, which is
+      wrong for ~1% of rows.
+    config:
+      column_types:
+        grade_letter: varchar(3)
+        grade_point_value: number(2,1)
+        counts_in_gpa: boolean
+        is_passing: boolean
+    columns:
+      - name: grade_letter
+        description: Canonical letter grade (upper case, trimmed).
+        data_tests: [unique, not_null]
+      - name: grade_point_value
+        description: Value on the 4.0 scale; null for non-GPA grades (P, NP, W, I).
+      - name: counts_in_gpa
+        description: True if the grade's credits enter the GPA denominator.
+        data_tests: [not_null]
+      - name: is_passing
+        description: True if the grade earns credit.
+        data_tests: [not_null]

@@ -1,0 +1,38 @@
+models:
+  - name: int_enrollments__deduplicated
+    description: >
+      Enrollments resolved to one row per student × section: re-enrolment duplicates collapsed
+      (non-DROPPED wins, then latest), term taken from the section, credit hours defaulted from
+      the course, final grade attached.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["student_id", "section_id"]
+    columns:
+      - name: enrollment_id
+        description: The surviving source enrollment_id.
+        data_tests: [unique, not_null]
+      - name: student_id
+        description: Student natural key.
+        data_tests: [not_null]
+      - name: section_id
+        description: Section natural key.
+        data_tests: [not_null]
+      - name: term_id
+        description: Term, from the section (falls back to the enrollment's own term_id).
+        data_tests: [not_null]
+      - name: enroll_status
+        description: Canonical status of the surviving enrollment.
+      - name: enroll_date
+        description: Registration date.
+      - name: status_date
+        description: Date of the latest status change.
+      - name: credit_hours
+        description: Enrollment credits, defaulting to the course's credit hours.
+        data_tests: [not_null]
+      - name: grade_letter
+        description: Final letter grade; null for current-term or dropped enrollments.
+      - name: updated_at
+        description: Source change timestamp of the surviving enrollment.
+      - name: source_enrollment_count
+        description: How many distinct enrollment_ids the source had for this student × section (>1 = re-enrolment).

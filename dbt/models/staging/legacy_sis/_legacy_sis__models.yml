@@ -1,0 +1,243 @@
+models:
+  - name: stg_legacy_sis__terms
+    description: One row per academic term, latest version from RAW, typed.
+    columns:
+      - name: term_id
+        description: Term code, e.g. FA2025 (natural key).
+        data_tests: [unique, not_null]
+      - name: term_name
+        description: Display name, e.g. "Fall 2025".
+      - name: academic_year
+        description: July–June academic year, e.g. 2025-2026.
+      - name: term_season
+        description: FALL or SPRING.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["FALL", "SPRING"]
+      - name: start_date
+        description: First day of classes.
+        data_tests: [not_null]
+      - name: end_date
+        description: Last day of the term.
+        data_tests: [not_null]
+      - name: census_date
+        description: Official enrollment census date (start + 20 days).
+      - name: updated_at
+        description: Source change timestamp (watermark column).
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__programs
+    description: One row per degree program (major).
+    columns:
+      - name: program_id
+        description: Program natural key.
+        data_tests: [unique, not_null]
+      - name: program_code
+        description: Program code, e.g. CS-BS.
+      - name: program_name
+        description: Program display name.
+      - name: degree_level
+        description: BS / BA / MS / MBA (case normalised).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["BS", "BA", "MS", "MBA"]
+      - name: department_id
+        description: Owning department (legacy_hr.departments).
+      - name: is_active
+        description: True if the program is accepting students.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__students
+    description: >
+      One row per student, latest version, cleaned: names title-cased, email lower-cased,
+      birth date parsed from free text, gender and residency normalised. Feeds the
+      snap_legacy_sis__students snapshot (SCD2 on program_id).
+    columns:
+      - name: student_id
+        description: Student natural key.
+        data_tests: [unique, not_null]
+      - name: student_number
+        description: Public student number (N + 7 digits), upper case, trimmed.
+      - name: first_name
+        description: Legal first name, title case.
+      - name: last_name
+        description: Legal last name, title case.
+      - name: preferred_name
+        description: Preferred first name; null if blank.
+      - name: email
+        description: Student email, lower case. PII (masked in Phase 3).
+      - name: birth_date
+        description: Parsed from legacy free text; null when unparseable or outside 1930–2015. PII.
+      - name: gender
+        description: F / M / X / U (unknown or missing → U).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["F", "M", "X", "U"]
+      - name: residency
+        description: IN_STATE / OUT_OF_STATE / INTERNATIONAL; drives the tuition rate.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["IN_STATE", "OUT_OF_STATE", "INTERNATIONAL"]
+      - name: program_id
+        description: Current major. ~0.5% reference a program that no longer exists (999).
+        data_tests: [not_null]
+      - name: admit_term_id
+        description: Term of first admission.
+      - name: student_status
+        description: ACTIVE / LOA / WITHDRAWN.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ACTIVE", "LOA", "WITHDRAWN"]
+      - name: created_at
+        description: When the student record was created in the SIS.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__courses
+    description: One row per catalogue course.
+    columns:
+      - name: course_id
+        description: Course natural key.
+        data_tests: [unique, not_null]
+      - name: subject_code
+        description: Subject, e.g. CS, MATH (upper case).
+        data_tests: [not_null]
+      - name: course_number
+        description: Catalogue number, e.g. 101.
+      - name: course_title
+        description: Course title.
+      - name: credit_hours
+        description: Credit hours (1, 3 or 4).
+        data_tests: [not_null]
+      - name: department_id
+        description: Owning department.
+      - name: course_level
+        description: LOWER / UPPER / GRAD.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["LOWER", "UPPER", "GRAD"]
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__sections
+    description: One row per section offered in a term.
+    columns:
+      - name: section_id
+        description: Section natural key.
+        data_tests: [unique, not_null]
+      - name: course_id
+        description: Course taught.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_legacy_sis__courses')
+                field: course_id
+      - name: term_id
+        description: Term offered.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_legacy_sis__terms')
+                field: term_id
+      - name: section_number
+        description: Section number zero-padded to 3 characters (1 → 001).
+      - name: primary_instructor_id
+        description: Primary instructor (legacy_hr.employees); ~2% null.
+      - name: modality
+        description: IN_PERSON / ONLINE / HYBRID, normalised from many legacy spellings.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["IN_PERSON", "ONLINE", "HYBRID"]
+      - name: capacity
+        description: Seat capacity.
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__enrollments
+    description: >
+      One row per enrollment_id (exact duplicates and extract overlap removed). A student can
+      still have two enrollment_ids for one section (drop then re-enrol); see
+      int_enrollments__deduplicated.
+    columns:
+      - name: enrollment_id
+        description: Enrollment record key (no PK in the source).
+        data_tests: [unique, not_null]
+      - name: student_id
+        description: Student enrolled.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_legacy_sis__students')
+                field: student_id
+      - name: section_id
+        description: Section enrolled in.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_legacy_sis__sections')
+                field: section_id
+      - name: term_id
+        description: Denormalised term from the source; ~2% null (use the section's term).
+      - name: enroll_status
+        description: Canonical status ENROLLED / DROPPED / WITHDRAWN / COMPLETED (UNKNOWN = new code).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ENROLLED", "DROPPED", "WITHDRAWN", "COMPLETED"]
+              config:
+                severity: warn
+      - name: enroll_status_raw
+        description: Status exactly as the legacy system stored it (for lineage/debugging).
+      - name: enroll_date
+        description: Date the student registered.
+      - name: status_date
+        description: Date of the latest status change.
+      - name: credits_attempted
+        description: Credits from the enrollment row; ~3% null (fall back to course credits).
+      - name: updated_at
+        description: Source change timestamp.
+      - name: _loaded_at
+        description: When the row was copied into RAW.
+
+  - name: stg_legacy_sis__grades
+    description: One row per graded enrollment (past terms only).
+    columns:
+      - name: enrollment_id
+        description: Enrollment graded.
+        data_tests: [unique, not_null]
+      - name: grade_letter
+        description: Letter grade, upper case and trimmed.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('grade_scale')
+                field: grade_letter
+      - name: grade_points_legacy
+        description: Legacy-computed grade points (~1% wrong). Not used by marts.
+      - name: posted_at
+        description: When the grade was posted.
+      - name: updated_at
+        description: Source change timestamp (grade corrections update it).
+      - name: _loaded_at
+        description: When the row was copied into RAW.

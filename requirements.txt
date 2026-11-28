@@ -1,0 +1,6 @@
+# Generator + ingestion only. dbt is NOT installed locally (runs in dbt Cloud / GitHub Actions;
+# see .github/workflows and dbt/requirements-dbt.txt).
+Faker==40.63.0
+psycopg[binary]==3.3.9
+snowflake-connector-python==5.2.0
+python-dotenv==1.2.4

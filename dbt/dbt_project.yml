@@ -1,0 +1,46 @@
+name: northfield_dw
+version: "1.0.0"
+config-version: 2
+require-dbt-version: [">=1.9.0", "<2.0.0"]   # YAML snapshots need 1.9+
+
+profile: northfield   # dbt Cloud ignores profiles.yml; CI (Phase 5) generates one
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+analysis-paths: ["analyses"]
+
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  unknown_key: -1
+  date_spine_start: "2020-01-01"
+  date_spine_end: "2031-01-01"     # exclusive
+
+# Schemas: prod -> staging / intermediate / marts / snapshots / seeds
+#          dev & CI -> <target.schema>_<name>   (see macros/generate_schema_name.sql)
+models:
+  northfield_dw:
+    +persist_docs:
+      relation: true
+      columns: true
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+      +grants:
+        select: ["nf_reporter"]
+
+seeds:
+  northfield_dw:
+    +schema: seeds
+
+on-run-end:
+  - "{{ grant_reporter_usage(schemas) }}"

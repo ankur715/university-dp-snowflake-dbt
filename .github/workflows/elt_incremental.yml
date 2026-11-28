@@ -1,0 +1,76 @@
+name: elt-incremental
+
+# Custom ELT (Ingestion A): Neon -> landing files -> Snowflake RAW, then (optionally) a dbt Cloud job.
+# Manual only in Phase 1 to keep spend at zero. Enable the schedule once the pipeline is proven:
+#   schedule:
+#     - cron: "15 7 * * *"   # 07:15 UTC daily, after legacy_nightly (Phase 2)
+on:
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: "Ignore watermarks and extract everything"
+        type: boolean
+        default: false
+      tables:
+        description: "Space-separated table names (blank = all)"
+        type: string
+        default: ""
+
+concurrency:
+  group: elt-incremental      # never two loads at once (watermark safety)
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  extract-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: SVC_NF_LOADER
+      SNOWFLAKE_ROLE: NF_LOADER
+      SNOWFLAKE_WAREHOUSE: NF_WH
+      SNOWFLAKE_DATABASE: NF_RAW
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_LOADER_PRIVATE_KEY }}
+      SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_LOADER_PRIVATE_KEY_PASSPHRASE }}
+      DBT_CLOUD_JOB_ID: ${{ secrets.DBT_CLOUD_JOB_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Extract from Neon
+        env:
+          FULL_REFRESH: ${{ inputs.full_refresh }}
+          TABLES: ${{ inputs.tables }}
+        run: |
+          args=()
+          if [ "${FULL_REFRESH}" = "true" ]; then args+=(--full-refresh); fi
+          # word-split on purpose; table names are validated against the registry in Python
+          if [ -n "${TABLES}" ]; then args+=(--tables ${TABLES}); fi
+          python -m ingestion.extract_postgres "${args[@]}"
+
+      - name: Load into Snowflake
+        run: python -m ingestion.load_snowflake
+
+      - name: Trigger dbt Cloud job (optional)
+        if: ${{ env.DBT_CLOUD_JOB_ID != '' }}
+        env:
+          DBT_CLOUD_ACCOUNT_ID: ${{ secrets.DBT_CLOUD_ACCOUNT_ID }}
+          DBT_CLOUD_API_TOKEN: ${{ secrets.DBT_CLOUD_API_TOKEN }}
+          DBT_CLOUD_HOST: ${{ vars.DBT_CLOUD_HOST || 'cloud.getdbt.com' }}
+        run: |
+          curl -sS --fail -X POST \
+            -H "Authorization: Token ${DBT_CLOUD_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"cause": "elt-incremental run ${{ github.run_id }}"}' \
+            "https://${DBT_CLOUD_HOST}/api/v2/accounts/${DBT_CLOUD_ACCOUNT_ID}/jobs/${DBT_CLOUD_JOB_ID}/run/"

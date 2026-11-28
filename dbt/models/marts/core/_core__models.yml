@@ -1,0 +1,228 @@
+models:
+  - name: dim_date
+    description: Calendar dimension, one row per day 2020-01-01 → 2030-12-31, plus unknown member (-1).
+    columns:
+      - name: date_key
+        description: YYYYMMDD integer (not hashed); -1 = unknown.
+        data_tests: [unique, not_null]
+      - name: date_day
+        description: Calendar date.
+      - name: year
+        description: Calendar year.
+      - name: quarter
+        description: Calendar quarter (1–4).
+      - name: month
+        description: Month number (1–12).
+      - name: month_name
+        description: Full month name.
+      - name: day_of_month
+        description: Day of month (1–31).
+      - name: day_of_week
+        description: ISO day of week (1 = Monday … 7 = Sunday).
+      - name: day_name
+        description: Abbreviated day name.
+      - name: is_weekend
+        description: True on Saturday and Sunday.
+      - name: week_start_date
+        description: Monday of the ISO week.
+      - name: academic_year
+        description: July–June academic year label, e.g. 2025-2026.
+
+  - name: dim_term
+    description: One row per academic term, plus unknown member (-1).
+    columns:
+      - name: term_key
+        description: Surrogate key, key_hash(term_id); identical on all three platforms.
+        data_tests: [unique, not_null]
+      - name: term_id
+        description: Term natural key (UNKNOWN for the unknown member).
+        data_tests: [unique, not_null]
+      - name: term_name
+        description: Display name.
+      - name: academic_year
+        description: Academic year label.
+      - name: term_season
+        description: FALL / SPRING.
+      - name: start_date
+        description: First day of the term.
+      - name: end_date
+        description: Last day of the term.
+      - name: census_date
+        description: Official census date.
+      - name: term_sequence
+        description: Chronological order, 1 = earliest term.
+      - name: is_current_term
+        description: True if today falls within the term (evaluated at build time).
+
+  - name: dim_course_section
+    description: One row per section with course attributes flattened in, plus unknown member (-1).
+    columns:
+      - name: section_key
+        description: Surrogate key, key_hash(section_id).
+        data_tests: [unique, not_null]
+      - name: section_id
+        description: Section natural key (-1 for the unknown member).
+        data_tests: [unique, not_null]
+      - name: section_number
+        description: Zero-padded section number, e.g. 001.
+      - name: term_id
+        description: Term the section is offered in.
+      - name: course_id
+        description: Course natural key.
+      - name: subject_code
+        description: Subject code, e.g. CS.
+      - name: course_number
+        description: Catalogue number, e.g. 101.
+      - name: course_code
+        description: Subject + number, e.g. "CS 101".
+      - name: course_title
+        description: Course title.
+      - name: credit_hours
+        description: Catalogue credit hours.
+      - name: course_level
+        description: LOWER / UPPER / GRAD.
+      - name: department_id
+        description: Owning department natural key (dim_department arrives in Phase 4).
+      - name: primary_instructor_employee_id
+        description: Primary instructor's employee_id; multi-instructor allocation lives in bridge_section_instructor (Phase 4).
+      - name: modality
+        description: IN_PERSON / ONLINE / HYBRID.
+      - name: capacity
+        description: Seat capacity.
+
+  - name: dim_student
+    description: >
+      Student dimension. SCD2 on major (program_*), built from snap_legacy_sis__students; all
+      other attributes are type 1 (current value on every version). First version is back-dated
+      to 1900-01-01. Includes unknown member (-1).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["student_id", "valid_from"]
+    columns:
+      - name: student_key
+        description: Surrogate key per version, key_hash(student_id, dbt_scd_id).
+        data_tests: [unique, not_null]
+      - name: student_id
+        description: Student natural key.
+        data_tests: [not_null]
+      - name: student_number
+        description: Public student number.
+      - name: first_name
+        description: First name (type 1).
+      - name: last_name
+        description: Last name (type 1).
+      - name: preferred_name
+        description: Preferred name (type 1).
+      - name: email
+        description: Email (type 1). PII.
+      - name: birth_date
+        description: Parsed birth date (type 1). PII.
+      - name: gender
+        description: F / M / X / U (type 1).
+      - name: residency
+        description: Residency for tuition (type 1).
+      - name: admit_term_id
+        description: First admit term.
+      - name: student_status
+        description: ACTIVE / LOA / WITHDRAWN (type 1).
+      - name: program_id
+        description: Major for this version (type 2).
+        data_tests: [not_null]
+      - name: program_code
+        description: Major code for this version; UNKNOWN for orphaned program ids.
+      - name: program_name
+        description: Major name for this version; Unknown for orphaned program ids.
+      - name: degree_level
+        description: Degree level of the major.
+      - name: program_department_id
+        description: Department that owns the major.
+      - name: valid_from
+        description: Version start (inclusive, UTC).
+        data_tests: [not_null]
+      - name: valid_to
+        description: Version end (exclusive); 9999-12-31 for the current version.
+        data_tests: [not_null]
+      - name: is_current
+        description: True for the open version.
+        data_tests: [not_null]
+
+  - name: fact_enrollment
+    description: >
+      Transaction fact, one row per student × section × term. Measures follow
+      shared/MART_SPEC.md so totals reconcile across Snowflake, Databricks and Fabric.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["student_id", "section_id"]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "credits_earned <= credits_attempted and gpa_credits <= credits_attempted and credits_attempted >= 0"
+    columns:
+      - name: enrollment_key
+        description: Surrogate key, key_hash(student_id, section_id).
+        data_tests: [unique, not_null]
+      - name: student_key
+        description: dim_student version valid on the enrollment date (else current version, else -1).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_student')
+                field: student_key
+      - name: section_key
+        description: FK to dim_course_section (-1 if not found).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_course_section')
+                field: section_key
+      - name: term_key
+        description: FK to dim_term (-1 if not found).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_term')
+                field: term_key
+      - name: enroll_date_key
+        description: FK to dim_date, YYYYMMDD of the registration date (-1 if null).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: enrollment_id
+        description: Surviving source enrollment_id (degenerate dimension).
+      - name: student_id
+        description: Student natural key.
+      - name: section_id
+        description: Section natural key.
+      - name: term_id
+        description: Term natural key.
+      - name: enroll_status
+        description: Canonical enrollment status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ENROLLED", "DROPPED", "WITHDRAWN", "COMPLETED", "UNKNOWN"]
+      - name: grade_letter
+        description: Final letter grade (null if none).
+      - name: is_counted_for_credit
+        description: True for ENROLLED, COMPLETED and WITHDRAWN (drops carry no credit).
+      - name: credits_attempted
+        description: Credits attempted (0 for drops).
+      - name: credits_earned
+        description: Credits earned — COMPLETED with a passing grade.
+      - name: gpa_credits
+        description: Credits in the GPA denominator — COMPLETED with a GPA-bearing grade.
+      - name: grade_point_value
+        description: 4.0-scale value of the grade (null if not GPA-bearing).
+      - name: grade_points
+        description: Quality points = grade_point_value × gpa_credits. Term GPA = sum(grade_points) / sum(gpa_credits).
+      - name: source_enrollment_count
+        description: Source enrollment_ids collapsed into this row (>1 = re-enrolment).
+      - name: source_updated_at
+        description: Source change timestamp of the surviving enrollment.

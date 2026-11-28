@@ -1,0 +1,105 @@
+# Runbook
+
+Phase 1 covers setup and the manual ELT loop. Operations (alerts, failure handling, SLAs) are added
+in Phase 3.
+
+## 1. One-time setup
+
+### 1.1 Neon (legacy source)
+1. Create a free Neon project (region near you). Keep the default database `neondb`.
+2. Copy the **direct** connection string (Dashboard → Connect → turn *Connection pooling* off).
+   Server-side cursors and `COPY` need a real session, not PgBouncer.
+3. Put it in `.env` as `NEON_DATABASE_URL`.
+4. Load the source:
+   ```bash
+   python -m data_generator.generate --dry-run    # optional: inspect data_generator/out/*.csv
+   python -m data_generator.generate --reset
+   ```
+5. (For the sibling repos) create the read-only `sibling_reader` role, using the SQL in
+   `shared/SOURCE_CONTRACT.md` → "Consumer access".
+
+### 1.2 Key pairs for the Snowflake service users
+Run locally. Keys stay in `~/.snowflake/`, never in the repo.
+```bash
+mkdir -p ~/.snowflake && chmod 700 ~/.snowflake
+cd ~/.snowflake
+for u in svc_nf_loader svc_nf_dbt; do
+  openssl genrsa 2048 | openssl pkcs8 -topk8 -v2 aes256 -inform PEM -out ${u}.p8   # asks for a passphrase
+  openssl rsa -in ${u}.p8 -pubout -out ${u}.pub
+done
+chmod 600 *.p8
+# public key body for the ALTER USER statements (one line, no BEGIN/END):
+grep -v "PUBLIC KEY" svc_nf_loader.pub | tr -d '\n'; echo
+grep -v "PUBLIC KEY" svc_nf_dbt.pub | tr -d '\n'; echo
+```
+
+### 1.3 Snowflake
+1. In a Snowsight worksheet, run `snowflake/00_setup.sql` as ACCOUNTADMIN (the script switches roles).
+2. Paste both public key bodies into `snowflake/01_rbac.sql` **in the worksheet only** (don't commit
+   them; they aren't secret, but the placeholders keep the file generic), uncomment the two
+   `grant ... to user <YOUR_SNOWFLAKE_USER>` lines with your username, and run it.
+3. Check: `desc user svc_nf_loader;` shows `RSA_PUBLIC_KEY_FP`.
+4. `.env`: `SNOWFLAKE_ACCOUNT` is the `<orgname>-<account_name>` identifier. Get it with
+   `select current_organization_name() || '-' || current_account_name();`
+   (or Snowsight → account menu → *Connect a tool to Snowflake*). Use the same value in dbt Cloud.
+   `SNOWFLAKE_PRIVATE_KEY_PATH=~/.snowflake/svc_nf_loader.p8` and the passphrase.
+
+### 1.4 First load
+```bash
+python -m ingestion.extract_postgres      # no watermarks yet -> full extract
+python -m ingestion.load_snowflake
+```
+Check in Snowsight:
+```sql
+select * from nf_raw.meta.load_log order by finished_at desc;
+select * from nf_raw.meta.watermarks order by source_schema, source_table;
+select count(*) from nf_raw.legacy_sis.enrollments;
+```
+
+### 1.5 dbt Cloud
+1. Create a free Developer account → new project, subdirectory **`dbt`**.
+2. Connection: Snowflake, account as above, database `NF_ANALYTICS`, warehouse `NF_WH`,
+   role `NF_TRANSFORMER`.
+3. Development credentials: auth method **Key pair**, user `SVC_NF_DBT`, paste the contents of
+   `~/.snowflake/svc_nf_dbt.p8` and the passphrase; schema `dbt_dev`.
+4. Connect the GitHub repo.
+5. Deployment environment `Production`: same connection, key pair for `SVC_NF_DBT`, schema
+   `analytics`. Under *Custom target name* set **`prod`** (so `generate_schema_name` writes to
+   `staging` / `marts` / `snapshots` instead of prefixed schemas).
+6. Job `nightly-build`: commands `dbt deps`, `dbt seed`, `dbt build`; no schedule yet.
+7. In the IDE: `dbt deps && dbt build`. Expected first-run result: every model builds and all tests
+   pass. The `accepted_values` test on `stg_legacy_sis__enrollments.enroll_status` is warn-only.
+
+### 1.6 GitHub Actions secrets (for `elt_incremental.yml`)
+| Secret | Value |
+|---|---|
+| `NEON_DATABASE_URL` | direct connection string |
+| `SNOWFLAKE_ACCOUNT` | account identifier |
+| `SNOWFLAKE_LOADER_PRIVATE_KEY` | full contents of `svc_nf_loader.p8` |
+| `SNOWFLAKE_LOADER_PRIVATE_KEY_PASSPHRASE` | its passphrase |
+| `DBT_CLOUD_ACCOUNT_ID`, `DBT_CLOUD_JOB_ID`, `DBT_CLOUD_API_TOKEN` | optional; triggers the job after a load (use a **service token** with Job Admin scope, not a personal token) |
+
+Also add a repository **variable** (not a secret) `DBT_CLOUD_HOST` = the host from dbt Cloud →
+Settings → Account → Access URL (for example `xx123.us1.dbt.com`). Cell-based accounts don't answer
+on `cloud.getdbt.com`, so the trigger step fails without this variable.
+
+## 2. Daily loop (manual in Phase 1)
+```bash
+python -m data_generator.daily_changes     # or --dry-run to preview
+python -m ingestion.extract_postgres       # incremental: updated_at > hwm - 72h
+python -m ingestion.load_snowflake
+```
+Then run the dbt Cloud job. `dim_student` should show new versions for the students whose major
+changed:
+```sql
+select student_id, count(*) from nf_analytics.marts.dim_student
+group by 1 having count(*) > 1 limit 20;
+```
+
+## 3. Recovery
+| Situation | Action |
+|---|---|
+| Load failed for one table | Re-run `load_snowflake.py --run-dir landing/<run_id>`. The watermark for that table was not advanced, so the next extract also re-reads it. |
+| Need to rebuild RAW from scratch | `truncate` the RAW tables, `delete from nf_raw.meta.watermarks`, then extract with `--full-refresh` and load. dbt staging dedupes. |
+| Source reset (`generate.py --reset`) | Same as above. Also re-run the dbt snapshot in a clean state (`drop table ... snap_legacy_sis__students`) because the source history restarts. |
+| Credit monitor hit 100% | Warehouse suspends. Check `snowflake.account_usage.query_history` for the cause before raising the quota. |

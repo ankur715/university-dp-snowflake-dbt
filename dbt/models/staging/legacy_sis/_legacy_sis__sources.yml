@@ -1,0 +1,30 @@
+sources:
+  - name: legacy_sis
+    description: >
+      Student Information System landing tables, loaded by ingestion/load_snowflake.py from the
+      Neon legacy source (shared/SOURCE_CONTRACT.md). Append-only: every extract appends the
+      changed rows, so a record can appear many times. All business columns are VARCHAR.
+    database: "{{ env_var('DBT_RAW_DATABASE', 'NF_RAW') }}"
+    schema: "{{ env_var('DBT_RAW_SIS_SCHEMA', 'LEGACY_SIS') }}"   # Phase 6: point at the Fivetran schema
+    loaded_at_field: _loaded_at
+    tables:
+      - name: terms
+        description: Academic terms (FA2024 … SP2027). PK term_id.
+      - name: programs
+        description: Degree programs (majors). PK program_id.
+      - name: students
+        description: Students with their CURRENT major (overwritten on change). PK student_id.
+      - name: courses
+        description: Course catalogue. PK course_id.
+      - name: sections
+        description: Course sections offered per term. PK section_id.
+      - name: section_instructors
+        description: Instructor assignments with allocation percentages. PK (section_id, employee_id).
+      - name: enrollments
+        description: >
+          Student × section registrations. No PK in the source; contains exact duplicates and
+          re-enrolment duplicates.
+      - name: grades
+        description: Final grades for past-term enrollments. PK enrollment_id.
+      - name: applications
+        description: Admissions applications (Phase 4 funnel). PK application_id.

@@ -1,0 +1,3 @@
+# Installed only in GitHub Actions (CI, Phase 5). Never locally.
+dbt-core==1.12.7
+dbt-snowflake==1.12.5

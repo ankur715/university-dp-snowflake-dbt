@@ -1,0 +1,25 @@
+snapshots:
+  - name: snap_legacy_sis__students
+    description: >
+      SCD2 history of each student's major. The source overwrites students.program_id in place
+      and keeps no history, so this snapshot IS the history: it starts at the first run and adds
+      a version whenever program_id changes. Other attribute changes (name, email) are type 1 and
+      deliberately do not create versions (dim_student reads them from staging).
+    relation: ref('stg_legacy_sis__students')
+    config:
+      schema: snapshots
+      unique_key: student_id
+      strategy: check
+      check_cols: ["program_id"]
+      hard_deletes: ignore      # source never hard-deletes (SOURCE_CONTRACT rule 2)
+    columns:
+      - name: student_id
+        description: Student natural key.
+      - name: program_id
+        description: Major captured for this version.
+      - name: dbt_scd_id
+        description: Unique id of this version (dbt).
+      - name: dbt_valid_from
+        description: When this version was first captured (UTC).
+      - name: dbt_valid_to
+        description: When it was superseded; null for the current version.

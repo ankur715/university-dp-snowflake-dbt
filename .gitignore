@@ -1,0 +1,27 @@
+# secrets
+.env
+*.p8
+*.pem
+rsa_key*
+
+# python
+.venv/
+__pycache__/
+*.pyc
+
+# local artifacts
+landing/
+data_generator/out/
+reconciliation/*.local.csv
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+logs/
+
+# os / editors
+.DS_Store
+.vscode/
+.idea/
