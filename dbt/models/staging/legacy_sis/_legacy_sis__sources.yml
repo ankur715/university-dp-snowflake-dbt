@@ -6,7 +6,8 @@ sources:
       changed rows, so a record can appear many times. All business columns are VARCHAR.
     database: "{{ env_var('DBT_RAW_DATABASE', 'NF_RAW') }}"
     schema: "{{ env_var('DBT_RAW_SIS_SCHEMA', 'LEGACY_SIS') }}"   # Phase 6: point at the Fivetran schema
-    loaded_at_field: _loaded_at
+    config:
+      loaded_at_field: _loaded_at
     tables:
       - name: terms
         description: Academic terms (FA2024 … SP2027). PK term_id.
