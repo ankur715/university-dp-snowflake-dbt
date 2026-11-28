@@ -52,9 +52,12 @@ grant role nf_reporter    to role nf_transformer;
 grant role nf_loader      to user svc_nf_loader;
 grant role nf_transformer to user svc_nf_dbt;
 
--- Your own (human) user, for Snowsight and dbt Cloud development:
--- grant role nf_transformer to user <YOUR_SNOWFLAKE_USER>;
--- grant role nf_loader      to user <YOUR_SNOWFLAKE_USER>;
+-- Your own (human) user — whoever runs this script — for Snowsight work and verification:
+-- (GRANT ROLE ... TO USER doesn't accept IDENTIFIER(), so build the statement dynamically)
+set grant_transformer = 'grant role nf_transformer to user "' || current_user() || '"';
+set grant_loader      = 'grant role nf_loader to user "' || current_user() || '"';
+execute immediate $grant_transformer;
+execute immediate $grant_loader;
 
 -- ---------------------------------------------------------------------------------------------
 -- Warehouse

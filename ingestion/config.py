@@ -94,7 +94,7 @@ def pg_connect() -> Any:
     import psycopg
 
     return psycopg.connect(require_env("NEON_DATABASE_URL"), application_name="northfield-elt",
-                           autocommit=False)
+                           autocommit=False, options="-c timezone=UTC")
 
 
 def _private_key_der() -> bytes:

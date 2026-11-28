@@ -282,7 +282,7 @@ def main() -> None:
 
     rng = random.Random(args.seed)
     s = args.scale
-    today = date.today()
+    today = datetime.now(timezone.utc).date()  # UTC business date, same clock as Snowflake
     with pg_connect() as conn, conn.cursor() as cur:
         stats: dict[str, Any] = {
             "major_changes": change_majors(cur, rng, int(20 * s)),

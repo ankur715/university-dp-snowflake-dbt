@@ -16,7 +16,7 @@
 | Database | `neondb` (default) |
 | Schemas | `legacy_sis`, `legacy_hr`, `legacy_fin` |
 | Access | Read-only role recommended per consumer (see "Consumer access"); connection string in each repo's secrets as `NEON_DATABASE_URL` |
-| Timezone | All `timestamptz` values are written in UTC |
+| Timezone | **UTC everywhere.** `timestamptz` values are written in UTC; the generator and `daily_changes.py` use the UTC calendar date as "today" and connect with `timezone=UTC`. Consumers should set their session/platform timezone to UTC (the reference Snowflake account is UTC) |
 
 ## Global rules (all tables)
 1. **Every table has `updated_at timestamptz not null`.** It is set on insert and on every update.

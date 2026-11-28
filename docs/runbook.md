@@ -19,7 +19,10 @@ in Phase 3.
    `shared/SOURCE_CONTRACT.md` → "Consumer access".
 
 ### 1.2 Key pairs for the Snowflake service users
-Run locally. Keys stay in `~/.snowflake/`, never in the repo.
+Run locally. Keys stay in `~/.snowflake/`, never in the repo. The reference setup uses
+**unencrypted** keys (`openssl pkcs8 -topk8 -nocrypt ...`, file mode 600) so non-interactive jobs
+need no passphrase secret; the commands below add AES-256 encryption if you prefer it (then set
+`SNOWFLAKE_PRIVATE_KEY_PASSPHRASE`).
 ```bash
 mkdir -p ~/.snowflake && chmod 700 ~/.snowflake
 cd ~/.snowflake

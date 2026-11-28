@@ -24,7 +24,10 @@ Status in this repo: ✅ built (Phase 1) · ⏳ planned (phase noted).
 - **SCD2 columns:** `valid_from`, `valid_to` (`9999-12-31 00:00:00` when open, exclusive upper
   bound), `is_current`. The first version of each entity gets `valid_from = 1900-01-01` so facts that
   predate the first capture still resolve (the source keeps no history).
-- Timestamps in UTC. Money `NUMBER(12,2)` / `DECIMAL(12,2)`. Credits `NUMBER(4,1)`.
+- **UTC everywhere**: timestamps stored in UTC, and anything relative to "today"
+  (`is_current_term`, `is_current`) uses the UTC date. Set the platform session timezone to UTC
+  (Snowflake `TIMEZONE`, Spark `spark.sql.session.timeZone`; Fabric Warehouse is always UTC) so
+  the three repos agree at the day boundary. Money `NUMBER(12,2)` / `DECIMAL(12,2)`. Credits `NUMBER(4,1)`.
 - Text attributes are trimmed; codes upper case; names title case.
 
 ## Shared reference: grade scale

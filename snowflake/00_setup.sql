@@ -10,6 +10,11 @@
 -- ---------------------------------------------------------------------------------------------
 use role accountadmin;
 
+-- Platform-wide timezone rule: everything is UTC (source, RAW, marts, "today").
+-- New Snowflake accounts default to America/Los_Angeles; pin it so CURRENT_DATE() in dbt and the
+-- watermark comparisons never shift. No-op if the account is already UTC.
+alter account set timezone = 'UTC';
+
 create resource monitor if not exists nf_monthly_cap
     with credit_quota = 10
     frequency = monthly

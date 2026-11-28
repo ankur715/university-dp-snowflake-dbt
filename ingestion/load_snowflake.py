@@ -94,7 +94,13 @@ def copy_file(cur: Any, schema: str, table: str, local_path: Path) -> tuple[str,
         # "Copy executed with 0 files processed." -> already loaded earlier (load metadata)
         return "ALREADY_LOADED", 0
     row = dict(zip(cols, result[0]))
-    if str(row.get("status", "")).upper() not in ("LOADED", "PARTIALLY_LOADED"):
+    status = str(row.get("status", "")).upper()
+    if status == "LOAD_SKIPPED":
+        # Same file (name + checksum) loaded earlier: COPY load metadata protects against
+        # duplicates. PURGE only removes files it loads, so clean up the re-PUT copy ourselves.
+        cur.execute(f"remove '{stage_path}{local_path.name}'")
+        return "ALREADY_LOADED", 0
+    if status not in ("LOADED", "PARTIALLY_LOADED"):
         raise RuntimeError(f"COPY status {row.get('status')}: {row.get('first_error')}")
     return "LOADED", int(row["rows_loaded"])
 

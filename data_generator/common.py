@@ -233,4 +233,6 @@ def pg_connect() -> Any:
     url = os.environ.get("NEON_DATABASE_URL")
     if not url:
         raise SystemExit("NEON_DATABASE_URL is not set (see .env.example)")
-    return psycopg.connect(url, application_name="northfield-generator")
+    # Pin the session to UTC so now(), current_date and date casts match Snowflake (account TZ = UTC)
+    return psycopg.connect(url, application_name="northfield-generator",
+                           options="-c timezone=UTC")
