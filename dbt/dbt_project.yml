@@ -1,7 +1,7 @@
 name: northfield_dw
 version: "1.0.0"
 config-version: 2
-require-dbt-version: [">=1.9.0", "<2.0.0"]   # YAML snapshots need 1.9+
+require-dbt-version: [">=1.9.0", "<3.0.0"]   # YAML snapshots need 1.9+; dbt Cloud runs 2.x (Fusion)
 
 profile: northfield   # dbt Cloud ignores profiles.yml; CI (Phase 5) generates one
 
