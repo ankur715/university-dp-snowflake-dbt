@@ -138,3 +138,37 @@ Format: **Problem → Decision → Trade-off → Requirement it maps to.**
   Decision: net tuition per term and funnel counts were checked against the Neon source to the
   cent and the row. `metrics.csv` now exports every cross-platform metric for the Databricks and
   Fabric repos. → *Data validation, cross-platform migration.*
+
+## Phase 5: CI/CD
+
+- **Slim CI that's actually slim.**
+  Decision: PRs run `dbt build --select state:modified+ --defer --state <prod manifest>` into
+  `ci_pr_<n>_*` schemas. Changed models and everything downstream are built and tested on real
+  data; unchanged parents are read from production. Measured on PR #1: 6 nodes in 6 s instead of
+  210 in 31 s. Trade-off: it depends on a fresh production manifest, so deploy-on-merge
+  publishes one as an artifact, and CI falls back to a full build if none is found.
+  → *DevOps for data, cost-aware CI.*
+
+- **Lint without credentials.**
+  Decision: sqlfluff with the jinja templater, emulating dbt built-ins, loading project macros
+  and stubbing package macros, so linting runs on any PR with no warehouse access. Two layout
+  rules were relaxed on purpose (documented in `.sqlfluff`); the rest are enforced, and the
+  first pass caught inconsistent casts and implicit joins. → *Code quality, standards.*
+
+- **Production = main, deployed by the same toolchain CI uses.**
+  Decision: merge to `main` runs `dbt build --target prod` with the pinned dbt version and the
+  same env-var-only `profiles.yml`. What passed in CI is exactly what deploys, and the
+  manifest sits next to the commit that produced it. dbt Cloud stays the IDE.
+  Trade-off: no dbt Cloud job UI for production. → *CI/CD, release management.*
+
+- **Debugging the pipeline honestly.**
+  Two real failures: the first workflow was rejected (`runner` context isn't allowed in
+  job-level env), and slim CI first ran a full build because the manifest lookup only matched
+  `push` events. Both were fixed by finding the right abstraction: a fixed key path, and looking
+  up the newest artifact rather than the newest run. → *Troubleshooting.*
+
+- **Safe by construction.**
+  Decision: Snowflake jobs are gated by a repo variable (lint always runs); keys are written
+  to `/tmp` with `umask 077` and deleted in the same job; the CI-schema drop macro refuses any
+  prefix that isn't `ci_pr_`; secrets are set by a script the owner runs, never by the
+  assistant. → *Security in CI/CD.*
