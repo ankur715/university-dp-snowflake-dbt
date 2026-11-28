@@ -54,7 +54,7 @@ flowchart LR
     FT["Fivetran (Phase 6, optional)"] -. alternative ingestion .-> RAW
 ```
 
-## What's here (Phases 1–4)
+## What's here (Phases 1–5)
 | Path | What |
 |---|---|
 | `data_generator/` | Faker → Neon. `generate.py` (initial load: 2,000 students, 3 terms, HR, finance, admissions, with deliberate mess) and `daily_changes.py` (major changes, transfers, adds/drops, late-arriving rows) |
@@ -67,7 +67,8 @@ flowchart LR
 | `quality/soda/` | Soda Core checks on RAW: volume, freshness, schema contract, mess budgets (run before dbt) |
 | `snowflake/02–04` | Masking + row access policies (`NF_GOVERNANCE`), network rule/policy, monitoring views + suspended alert |
 | `reconciliation/` | Latest `metrics.csv` (shared cross-platform format) and the legacy-vs-Snowflake report |
-| `.github/workflows/` | `elt_incremental.yml` (extract → load → optional dbt Cloud job) and `legacy_nightly.yml` (bash jobs on Ubuntu with real `psql`) |
+| `.github/workflows/` | `ci.yml` (sqlfluff → slim CI → deploy on merge → CI schema cleanup), `elt_incremental.yml` (extract → load → Soda → optional dbt Cloud job), `legacy_nightly.yml` (bash jobs on Ubuntu with real `psql`); all open a GitHub issue on failure |
+| `.sqlfluff`, `dbt/profiles.yml`, `scripts/` | Lint config (no warehouse needed), env-var-only dbt profile for CI/prod, one-shot secrets setup |
 | `docs/` | Runbook (setup + operations), architecture decisions, security, networking, generated data dictionary, interview talking points |
 
 ## Quick start
@@ -120,6 +121,15 @@ Then run `dbt build` in dbt Cloud.
 | Star schema | 4 fact types: transaction (enrollment, tuition), periodic snapshot (monthly headcount, 16 months), accumulating snapshot (admissions funnel); many-to-many bridge (69 co-taught sections) |
 | REST | College Scorecard API: 167 NY peers in 2 paginated calls, rate-limit aware, loaded through the same loader as Postgres |
 | Reconciliation | `metrics.csv` now carries every MART_SPEC metric: row counts (10 marts), headcount (16 months), net tuition (3 terms), credits and grade points |
+
+## Phase 5 results: CI/CD on GitHub Actions (2026-11-28)
+| | |
+|---|---|
+| Lint | sqlfluff 4.5.0, clean baseline across all models and tests; jinja templater, so no warehouse or secrets needed |
+| Deploy | `ci` deploy job: `dbt build --target prod` **209/209** in 27 s on dbt Core 1.12.7; production manifest published as an artifact |
+| Slim CI | PR [#1](https://github.com/ankur715/university-dp-snowflake-dbt/pull/1): **6 nodes in 6 s** (the changed model and its tests), deferring unchanged parents to production, vs 210 nodes / 31 s for a full build |
+| Pipelines on Ubuntu | `elt-incremental` (750 incremental rows, Soda warn surfaced as an annotation) and `legacy-nightly` (real `psql`) both green |
+| Guard rails | Snowflake jobs gated by `DBT_CI_ENABLED`; keys written to `/tmp` and deleted in the same job; CI schema drop refuses anything not `ci_pr_*` |
 
 ## Screenshots
 Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
@@ -178,6 +188,12 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 |---|---|
 | ![Scorecard API](pics/19_scorecard_api.jpg) | ![Phase 4 marts](pics/20_phase4_marts.jpg) |
 
+**Phase 5: CI/CD**
+
+| GitHub Actions: all workflows green | Slim CI: state:modified+ with --defer |
+|---|---|
+| ![Actions runs](pics/21_github_actions_runs.jpg) | ![Slim CI](pics/22_slim_ci.jpg) |
+
 ## Cost guardrails
 - One X-Small warehouse, `AUTO_SUSPEND = 60`, `STATEMENT_TIMEOUT_IN_SECONDS = 900`.
 - Resource monitor `NF_MONTHLY_CAP`: 10 credits/month, notify at 50% and 80%, suspend at 100%.
@@ -190,5 +206,5 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 2. ✅ Legacy bash jobs + nightly workflow, job inventory, legacy-vs-new reconciliation, cutover plan
 3. ✅ dbt_expectations, freshness SLAs, Soda, alerting, masking / row access / network policies
 4. ✅ HR, finance, admissions marts, instructor bridge, College Scorecard API
-5. CI/CD: sqlfluff, slim CI with `state:modified+ --defer`, CI schema cleanup
+5. ✅ CI/CD: sqlfluff, slim CI with `state:modified+ --defer`, CI schema cleanup
 6. Fivetran comparison (cost, latency, effort)

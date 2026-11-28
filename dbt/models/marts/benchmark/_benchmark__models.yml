@@ -16,6 +16,9 @@ models:
         description: State.
       - name: ownership
         description: Public / Private nonprofit / Private for-profit.
+      - name: is_public
+        description: True for public institutions (ownership_code 1).
+        data_tests: [not_null]
       - name: locale_code
         description: IPEDS locale code.
       - name: school_url
