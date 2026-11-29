@@ -3,7 +3,8 @@ sources:
     description: >
       U.S. Department of Education College Scorecard, extracted from the public REST API by
       ingestion/extract_api.py (paginated, rate-limited). Refreshed on demand; data is annual.
-    database: "{{ env_var('DBT_RAW_DATABASE', 'NF_RAW') }}"
+    # API data, not Neon: stays in NF_RAW when DBT_RAW_DATABASE points the Neon sources elsewhere
+    database: "{{ env_var('DBT_RAW_SCORECARD_DATABASE', 'NF_RAW') }}"
     schema: SCORECARD
     config:
       loaded_at_field: _loaded_at

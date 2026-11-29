@@ -1,0 +1,27 @@
+layer,model,rows_nf_raw,rows_fivetran,only_in_nf_raw,only_in_fivetran,excluded_columns,status
+staging,stg_legacy_fin__tuition_charges,13111,13111,0,0,_loaded_at,MATCH
+staging,stg_legacy_fin__tuition_payments,9204,9204,0,0,_loaded_at,MATCH
+staging,stg_legacy_hr__departments,29,29,0,0,_loaded_at,MATCH
+staging,stg_legacy_hr__employees,363,363,0,0,_loaded_at,MATCH
+staging,stg_legacy_hr__job_history,419,419,0,0,_loaded_at,MATCH
+staging,stg_legacy_hr__positions,12,12,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__applications,5112,5112,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__courses,176,176,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__enrollments,17594,17594,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__grades,10293,10293,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__programs,27,27,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__sections,714,714,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__section_instructors,768,768,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__students,2000,2000,0,0,_loaded_at,MATCH
+staging,stg_legacy_sis__terms,6,6,0,0,_loaded_at,MATCH
+marts,bridge_section_instructor,768,768,0,0,,MATCH
+marts,dim_course_section,715,715,0,0,,MATCH
+marts,dim_date,4019,4019,0,0,,MATCH
+marts,dim_department,30,30,0,0,,MATCH
+marts,dim_employee,420,420,0,0,valid_from valid_to,MATCH
+marts,dim_student,2001,2001,0,0,valid_from valid_to student_key,MATCH
+marts,dim_term,7,7,0,0,,MATCH
+marts,fact_admissions_funnel,5112,5112,0,0,student_key,MATCH
+marts,fact_enrollment,17481,17481,0,0,student_key,MATCH
+marts,fact_headcount_monthly,5556,5556,0,0,,MATCH
+marts,fact_tuition_transactions,22315,22315,0,0,student_key,MATCH

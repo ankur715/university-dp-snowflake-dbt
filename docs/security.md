@@ -108,3 +108,15 @@ setup, when a key was pasted into a chat: old key unset, new fingerprint confirm
   column-level read lineage, which shows who read `email` and when).
 - `NF_RAW.META.LOAD_LOG`, `legacy_rpt.job_runs`, and the dbt run log in Snowflake.
 - GitHub: commit history, workflow runs, and auto-opened `pipeline-failure` issues.
+
+## Third-party loader (Phase 6: Fivetran)
+- **Isolation:** Fivetran writes only to `NF_FIVETRAN` through role `NF_FIVETRAN_LOADER`, which has
+  no access to `NF_RAW`, `NF_ANALYTICS` or `NF_GOVERNANCE` (verified: `select` on `NF_RAW` fails).
+  `NF_TRANSFORMER` reads it through future grants, so dbt can build from it.
+- **Auth:** `SVC_NF_FIVETRAN` is `TYPE=SERVICE` with key-pair auth only. The private key was pasted
+  into Fivetran by the owner; it isn't stored in the repo, `.env`, or GitHub secrets.
+- **Source:** Neon role `fivetran_reader` has `SELECT` on `legacy_sis/hr/fin` only, can't see
+  `legacy_rpt`, and can't write.
+- **Spend:** the destination uses `NF_WH`, so `NF_MONTHLY_CAP` bounds Fivetran's warehouse usage too.
+- **Vendor risk:** Fivetran stores both credentials. Revoke with `alter user svc_nf_fivetran set
+  disabled = true;` and `drop role fivetran_reader;` in Neon, then delete the connector.
