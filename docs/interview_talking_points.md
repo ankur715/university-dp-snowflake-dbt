@@ -172,3 +172,39 @@ Format: **Problem → Decision → Trade-off → Requirement it maps to.**
   to `/tmp` with `umask 077` and deleted in the same job; the CI-schema drop macro refuses any
   prefix that isn't `ci_pr_`; secrets are set by a script the owner runs, never by the
   assistant. → *Security in CI/CD.*
+
+## Phase 6: Fivetran comparison
+
+- **"Would you just use Fivetran?"**
+  Decision: measure instead of argue. The same unchanged dbt project was built from both loaders
+  at the same moment and diffed row by row (`select * exclude (...) minus ...` both ways): 26/26
+  models identical. Fivetran's initial sync took 1 min 4 s; both loads together cost about 0.03
+  credits. Verdict: keep the custom ELT here (append-only audit RAW, tiny volume) and buy
+  connectors for SaaS sources, where maintenance is the real cost. → *Build vs buy, ELT tools.*
+
+- **A vendor loader changed the data, quietly.**
+  Fivetran keys tables without a primary key on a hash of all columns, so 180 exact-duplicate
+  enrollment rows were merged on landing (63,977 rows vs 64,157 in Neon). The marts didn't change
+  because staging dedupes anyway, but RAW-level duplicate checks would have read 0.
+  Lesson: data-quality checks that describe the *source* should run on the source.
+  → *Data quality, reconciliation.*
+
+- **Swapping the ingestion layer without touching models.**
+  Decision: sources read their database and schema from env vars, and a compat layer of views
+  maps Fivetran's typed tables to the VARCHAR RAW shape (ISO timestamps,
+  `_fivetran_synced` → `_loaded_at`). The only code change was giving the API-fed Scorecard source
+  its own variable. Trade-off: a thin translation layer to maintain while both loaders exist.
+  → *Modular design, migration.*
+
+- **Surrogate keys must be reproducible to reconcile across environments.**
+  The first diff flagged 4 marts: `student_key` hashes the snapshot's `dbt_scd_id`, which
+  depends on when the snapshot ran. The comparison resolves keys through each side's
+  `dim_student`. The proper fix is to derive the key from source attributes, which matters for
+  the sibling Databricks and Fabric repos. → *Dimensional modeling, cross-platform consistency.*
+
+- **Least privilege for a third-party tool.**
+  Decision: Fivetran writes only to its own database through a key-pair service user with no
+  access to RAW or marts, reads Neon through a read-only role that can't see the legacy
+  reporting schema, and runs on our capped warehouse, so the resource monitor still bounds
+  spend. → *Security, vendor risk, cost control.*
+

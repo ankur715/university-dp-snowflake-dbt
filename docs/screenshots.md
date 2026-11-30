@@ -64,3 +64,11 @@ order by t.term_sequence;
 | 16 | `16_reconciliation.jpg` | `migration/reconcile.py`: 20 legacy-vs-Snowflake comparisons, 14 MATCH / 6 EXPLAINED / 0 MISMATCH |
 
 Both are real terminal output rendered in a terminal frame (home path and hostname shortened).
+
+## Phase 6 (captured 2026-11-29)
+| # | File | What it proves |
+|---|---|---|
+| 23 | `23_fivetran_destination_tests.jpg` | Fivetran → Snowflake destination: key-pair auth (no passphrase), warehouse, database, permission and stage tests all pass |
+| 24 | `24_fivetran_initial_sync.jpg` | Connector `neon`: initial sync of 17 tables in 1 min 4 s (63,977 rows), daily schedule at 06:00 UTC. Cropped to the connector panel (account name not shown) |
+| 25 | `25_fivetran_vs_elt_reconciliation.jpg` | Both dbt builds 210/210 and `compare_fivetran.py`: 26/26 models identical (real terminal output rendered in a terminal frame) |
+

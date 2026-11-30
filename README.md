@@ -1,8 +1,8 @@
 # Northfield University data platform: Snowflake + dbt
 
 A portfolio project that migrates a legacy university batch pipeline (on-prem ETL + Oracle-style
-database + shell scripts) to **Snowflake + dbt** using a custom watermark-based ELT, with an
-optional Fivetran comparison later.
+database + shell scripts) to **Snowflake + dbt** using a custom watermark-based ELT, compared
+head to head with a managed Fivetran connector.
 
 > **Northfield University is fictional.** All people, courses and money are synthetic (Faker).
 
@@ -45,16 +45,18 @@ flowchart LR
             SNAP --> MARTS
         end
         RAW --> STG
+        FTDB[("NF_FIVETRAN<br/>typed tables → compat views")] -. Phase 6 comparison .-> STG
     end
 
     LOAD --> STAGE
     LOAD --> META
     MARTS --> BI["NF_REPORTER<br/>BI / analysts"]
     CLOUD["dbt Cloud<br/>dev + jobs"] -. runs .-> DBT
-    FT["Fivetran (Phase 6, optional)"] -. alternative ingestion .-> RAW
+    SIS & HR & FIN -. query-based sync .-> FT["Fivetran connector<br/>(Phase 6)"]
+    FT -.-> FTDB
 ```
 
-## What's here (Phases 1–5)
+## What's here (Phases 1–6)
 | Path | What |
 |---|---|
 | `data_generator/` | Faker → Neon. `generate.py` (initial load: 2,000 students, 3 terms, HR, finance, admissions, with deliberate mess) and `daily_changes.py` (major changes, transfers, adds/drops, late-arriving rows) |
@@ -63,13 +65,13 @@ flowchart LR
 | `ingestion/` | Incremental Postgres extractor (watermark + lookback, streaming server-side cursor), College Scorecard REST extractor (pagination, rate limits, backoff), and one loader for both (PUT/COPY, schema-drift handling, row-count check, load log) |
 | `dbt/` | 17 staging models (SIS, HR, finance, Scorecard); SCD2 `dim_student` (snapshot) and `dim_employee` (from job history); `dim_department` (recursive hierarchy), `dim_term`, `dim_course_section`, `dim_date`, `dim_peer_institution`; `bridge_section_instructor`; facts: enrollment (transaction), tuition (transaction), headcount (periodic snapshot), admissions funnel (accumulating snapshot); 200+ tests; governance post-hooks; run log |
 | `legacy/` | The legacy nightly batch, reproduced: bash jobs with UTC logging, lock files, retries, documented exit codes and a `job_runs` control table; full-refresh SQL building the `legacy_rpt` mart; `crontab.txt` |
-| `migration/` | `job_inventory.csv` (15 legacy jobs mapped to new components and waves), `reconcile.py` (legacy vs Snowflake, with measured known differences), `cutover_plan.md` |
+| `migration/` | `job_inventory.csv` (15 legacy jobs mapped to new components and waves), `reconcile.py` (legacy vs Snowflake, with measured known differences), `cutover_plan.md`; Phase 6: `fivetran_compat.py` (typed Fivetran tables → VARCHAR RAW shape) and `compare_fivetran.py` (row-by-row diff of both builds) |
 | `quality/soda/` | Soda Core checks on RAW: volume, freshness, schema contract, mess budgets (run before dbt) |
-| `snowflake/02–04` | Masking + row access policies (`NF_GOVERNANCE`), network rule/policy, monitoring views + suspended alert |
+| `snowflake/02–05` | Masking + row access policies (`NF_GOVERNANCE`), network rule/policy, monitoring views + suspended alert; isolated `NF_FIVETRAN` database, role and key-pair user |
 | `reconciliation/` | Latest `metrics.csv` (shared cross-platform format) and the legacy-vs-Snowflake report |
 | `.github/workflows/` | `ci.yml` (sqlfluff → slim CI → deploy on merge → CI schema cleanup), `elt_incremental.yml` (extract → load → Soda → optional dbt Cloud job), `legacy_nightly.yml` (bash jobs on Ubuntu with real `psql`); all open a GitHub issue on failure |
 | `.sqlfluff`, `dbt/profiles.yml`, `scripts/` | Lint config (no warehouse needed), env-var-only dbt profile for CI/prod, one-shot secrets setup |
-| `docs/` | Runbook (setup + operations), architecture decisions, security, networking, generated data dictionary, interview talking points |
+| `docs/` | Runbook (setup + operations), architecture decisions, security, networking, CI/CD, [Fivetran comparison](docs/fivetran_comparison.md), generated data dictionary, interview talking points |
 
 ## Quick start
 Full steps, including the Snowflake/dbt Cloud UI clicks, are in [`docs/runbook.md`](docs/runbook.md).
@@ -131,6 +133,19 @@ Then run `dbt build` in dbt Cloud.
 | Pipelines on Ubuntu | `elt-incremental` (750 incremental rows, Soda warn surfaced as an annotation) and `legacy-nightly` (real `psql`) both green |
 | Merge → deploy → cleanup | Merging PR #1 deployed to prod (**210/210**) and dropped all 6 `CI_PR_1_*` schemas |
 | Guard rails | Snowflake jobs gated by `DBT_CI_ENABLED`; keys written to `/tmp` and deleted in the same job; CI schema drop refuses anything not `ci_pr_*` |
+
+## Phase 6 results: Fivetran vs custom ELT (2026-11-29)
+Full write-up: [`docs/fivetran_comparison.md`](docs/fivetran_comparison.md).
+
+| | |
+|---|---|
+| Setup | Separate `NF_FIVETRAN` database, key-pair `TYPE=SERVICE` user, read-only Neon role, native tables on our capped `NF_WH`; query-based sync, daily at 06:00 UTC |
+| Initial sync | 17 tables in **1 min 4 s** (extract 5 s, load 8 s); 11.8 s of warehouse execution vs 22.6 s for our incremental load |
+| Same dbt project, both sources | **210/210** on each, no model changes (env vars only) |
+| Row-by-row diff | **26/26 identical**: 15 staging models + 11 marts (`reconciliation/fivetran_comparison.csv`) |
+| Real difference found | Fivetran silently merged **180 exact-duplicate rows** in PK-less `enrollments` (63,977 landed vs 64,157 in Neon). Marts are unaffected (staging dedupes), but RAW-level duplicate checks would read 0 |
+| Lesson | `student_key` hashes the snapshot's `dbt_scd_id`, so it's stable within one warehouse but not reproducible across builds; the diff resolves it through `dim_student` |
+| Verdict | Keep the custom ELT for this source (append-only audit RAW, tiny volume, code already tested); use Fivetran for future SaaS sources |
 
 ## Screenshots
 Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
@@ -195,6 +210,14 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 |---|---|
 | ![Actions runs](pics/21_github_actions_runs.jpg) | ![Slim CI](pics/22_slim_ci.jpg) |
 
+**Phase 6: Fivetran comparison**
+
+| Destination: key-pair user, native tables | Initial sync: 17 tables in 1 min 4 s |
+|---|---|
+| ![Fivetran destination tests](pics/23_fivetran_destination_tests.jpg) | ![Fivetran initial sync](pics/24_fivetran_initial_sync.jpg) |
+
+![Same dbt project on Fivetran vs custom ELT: 26/26 identical](pics/25_fivetran_vs_elt_reconciliation.jpg)
+
 ## Cost guardrails
 - One X-Small warehouse, `AUTO_SUSPEND = 60`, `STATEMENT_TIMEOUT_IN_SECONDS = 900`.
 - Resource monitor `NF_MONTHLY_CAP`: 10 credits/month, notify at 50% and 80%, suspend at 100%.
@@ -208,4 +231,4 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 3. ✅ dbt_expectations, freshness SLAs, Soda, alerting, masking / row access / network policies
 4. ✅ HR, finance, admissions marts, instructor bridge, College Scorecard API
 5. ✅ CI/CD: sqlfluff, slim CI with `state:modified+ --defer`, CI schema cleanup
-6. Fivetran comparison (cost, latency, effort)
+6. ✅ Fivetran comparison (cost, latency, effort): same marts, one real difference (duplicates)
