@@ -222,7 +222,7 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 - One X-Small warehouse, `AUTO_SUSPEND = 60`, `STATEMENT_TIMEOUT_IN_SECONDS = 900`.
 - Resource monitor `NF_MONTHLY_CAP`: 10 credits/month, notify at 50% and 80%, suspend at 100%.
 - 1-day Time Travel on both databases; stage files purged after COPY.
-- Workflows are manual (`workflow_dispatch`) until the pipeline is proven.
+- Workflows are manual (`workflow_dispatch`); since 2026-12-03 the pipeline workflows are disabled (see Project status).
 - Neon, dbt Cloud Developer and GitHub Actions free tiers.
 
 ## Roadmap
@@ -232,3 +232,19 @@ Checklist and capture notes: [`docs/screenshots.md`](docs/screenshots.md).
 4. ✅ HR, finance, admissions marts, instructor bridge, College Scorecard API
 5. ✅ CI/CD: sqlfluff, slim CI with `state:modified+ --defer`, CI schema cleanup
 6. ✅ Fivetran comparison (cost, latency, effort): same marts, one real difference (duplicates)
+
+## Project status: complete, services stopped (2026-12-03)
+All six phases are done and merged. The platform is **paused, not deleted**, so the results,
+screenshots and code stay reproducible:
+
+| Service | State | Resume |
+|---|---|---|
+| Snowflake | Phase 6 comparison schemas dropped; [`snowflake/99_teardown.sql`](snowflake/99_teardown.sql) drops the Fivetran trial objects and sets `NF_WH` to `AUTO_RESUME = FALSE`. Data stays (storage costs cents) | `alter warehouse nf_wh set auto_resume = true;` |
+| Fivetran | Cut off at the source: the Neon role `fivetran_reader` can no longer log in, so syncs fail without moving data; the trial lapses on its own | Re-run `05_fivetran.sql`, `alter role fivetran_reader login` in Neon |
+| GitHub Actions | `elt-incremental` and `legacy-nightly` disabled; `DBT_CI_ENABLED=false`, so `ci` runs only the free lint job | `gh variable set DBT_CI_ENABLED --body true`, `gh workflow enable <name>` |
+| Neon | Left running on the free tier (compute auto-suspends when idle). It's the shared source for the sibling Databricks and Fabric repos | — |
+| dbt Cloud | Developer plan, no scheduled jobs | — |
+
+Open follow-up for the sibling repos: derive `student_key` from source attributes instead of the
+snapshot's `dbt_scd_id`, so keys reconcile across platforms (see `docs/fivetran_comparison.md`).
+

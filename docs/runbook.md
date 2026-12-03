@@ -174,3 +174,22 @@ select count(*), count(distinct program_department_id) from nf_analytics.marts.d
 | Need to rebuild RAW from scratch | `truncate` the RAW tables, `delete from nf_raw.meta.watermarks`, then extract with `--full-refresh` and load. dbt staging dedupes. |
 | Source reset (`generate.py --reset`) | Same as above. Also re-run the dbt snapshot in a clean state (`drop table ... snap_legacy_sis__students`) because the source history restarts. |
 | Credit monitor hit 100% | Warehouse suspends. Check `snowflake.account_usage.query_history` for the cause before raising the quota. |
+
+## 5. Teardown and resume (done 2026-12-03)
+Stop everything that can spend money, keeping the data:
+1. **Fivetran:** pause or delete connector `neon` in the Fivetran UI. Independently of the UI,
+   cut it off at the source (done): `alter role fivetran_reader nologin;` in Neon, then terminate
+   its sessions.
+2. **Snowflake** (Snowsight, `ACCOUNTADMIN`): run [`snowflake/99_teardown.sql`](../snowflake/99_teardown.sql).
+   It drops `NF_FIVETRAN` and its user/role, sets `NF_WH` to `AUTO_RESUME = FALSE` and suspends it.
+   The temporary `NFRAW_CMP_*`, `FIVETRAN_CMP_*` and `COMPAT_*` schemas were already dropped by
+   `SVC_NF_DBT`.
+3. **GitHub:** `gh variable set DBT_CI_ENABLED --body false`,
+   `gh workflow disable elt-incremental`, `gh workflow disable legacy-nightly` (done).
+4. **Neon / dbt Cloud:** free tiers with nothing scheduled; Neon stays up as the shared source.
+
+Resume: reverse each step (the commands are at the bottom of `99_teardown.sql`), then run
+section 2 (daily loop) once to catch up. The 72-hour lookback won't cover a long pause, so
+reset the watermarks first (`delete from nf_raw.meta.watermarks;`) for a full re-extract.
+Dedup in staging makes that safe.
+
